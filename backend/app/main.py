@@ -1,7 +1,9 @@
 ﻿from datetime import datetime, timezone
 from typing import Dict, List, Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
+
+from backend.app.errors import ApiError, register_error_handlers
 
 from contracts.enums import (
     FailureCategory,
@@ -13,6 +15,7 @@ from contracts.enums import (
 from contracts.models import Incident, IncidentCreate, OrderEvent
 
 app = FastAPI(title="OrderFlow Sentinel API", version="0.1.0")
+register_error_handlers(app)
 
 # In-memory storage for the stub. Phase 2 replaces this with SQLite.
 EVENTS: Dict[str, OrderEvent] = {}
@@ -65,7 +68,7 @@ def list_incidents(status: Optional[IncidentStatus] = None):
 def get_incident(incident_id: str):
     incident = INCIDENTS.get(incident_id)
     if incident is None:
-        raise HTTPException(status_code=404, detail="incident not found")
+        raise ApiError(404, "incident_not_found", "incident not found")
     return incident
 
 
@@ -116,3 +119,4 @@ def seed():
         )
         INCIDENTS[incident.incident_id] = incident
     return {"seeded": len(INCIDENTS)}
+
