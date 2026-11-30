@@ -4,6 +4,7 @@ from typing import Dict, List, Optional
 from fastapi import FastAPI
 
 from backend.app.errors import ApiError, register_error_handlers
+from contracts.enums import RecoveryAction, RecoveryResult
 
 from contracts.enums import (
     FailureCategory,
@@ -85,6 +86,7 @@ def seed():
     """Creates sample incidents so teammates can build without real data."""
     INCIDENTS.clear()
     AUDIT.clear()
+    RECOVERY.clear()
     samples = [
         dict(
             order_id="ORD-1025",
@@ -196,3 +198,250 @@ def add_diagnosis(incident_id: str, payload: DiagnosisIn):
 def get_audit(incident_id: str):
     find_incident(incident_id)
     return AUDIT.get(incident_id, [])
+
+
+
+# ---------------------------------------------------------------
+# Workflow: recovery and approval
+# ---------------------------------------------------------------
+RECOVERY: Dict[str, List[dict]] = {}
+
+
+@app.post("/incidents/{incident_id}/recovery")
+def record_recovery(incident_id: str, payload: RecoveryIn):
+    incident = find_incident(incident_id)
+    actions = RECOVERY.setdefault(incident_id, [])
+
+    # Rule 1: the same idempotency key never creates a second action.
+    if payload.idempotency_key:
+        for existing in actions:
+            if existing.get("idempotency_key") == payload.idempotency_key:
+                return {"duplicate": True, "action": existing, "incident": incident}
+
+    # Rule 2: recovery only on a diagnosed or recovering incident.
+    if incident.status not in (IncidentStatus.DIAGNOSED, IncidentStatus.RECOVERING):
+        raise ApiError(
+            409,
+            "recovery_not_allowed",
+            f"cannot record recovery while incident is '{incident.status.value}'",
+        )
+
+    # Rule 3: automatic actions need low risk; uncertain payments are never retried.
+    if payload.automatic:
+        if incident.risk_level != RiskLevel.LOW:
+            raise ApiError(
+                403,
+                "auto_recovery_not_allowed",
+                "automatic recovery is only allowed for low-risk incidents",
+            )
+        if incident.failure_type == FailureType.PAYMENT_UNCERTAIN:
+            raise ApiError(
+                403,
+                "auto_recovery_not_allowed",
+                "uncertain payments are never retried automatically",
+            )
+
+    # Rule 4: attempts are numbered in order, with no gaps.
+    expected = len(actions) + 1
+    if payload.attempt_number != expected:
+        raise ApiError(
+            409,
+            "attempt_out_of_sequence",
+            f"expected attempt {expected}, got {payload.attempt_number}",
+        )
+
+    # Rule 5: automatic retries are capped.
+    auto_attempts = sum(1 for a in actions if a["automatic"]) + (1 if payload.automatic else 0)
+    if payload.automatic and auto_attempts > MAX_AUTO_RETRIES:
+        raise ApiError(409, "retry_limit_exceeded", "automatic retry limit reached")
+
+    # Decide the next status.
+    current = incident.status
+    if current == IncidentStatus.DIAGNOSED:
+        ensure_transition(current, IncidentStatus.RECOVERING)
+        current = IncidentStatus.RECOVERING
+
+    if payload.action_type == RecoveryAction.ESCALATE:
+        target = IncidentStatus.ESCALATED
+    elif payload.result == RecoveryResult.SUCCESS and payload.verified:
+        target = IncidentStatus.RESOLVED  # Rule 6: only after verification
+    elif (
+        payload.result == RecoveryResult.FAILED
+        and payload.automatic
+        and auto_attempts >= MAX_AUTO_RETRIES
+    ):
+        target = IncidentStatus.ESCALATED
+    else:
+        target = IncidentStatus.RECOVERING
+
+    if target != current:
+        ensure_transition(current, target)
+
+    record = payload.model_dump(mode="json")
+    record.update(
+        action_id=f"ACT-{incident_id[-4:]}-{payload.attempt_number}",
+        incident_id=incident_id,
+        recorded_at=now().isoformat(),
+    )
+    actions.append(record)
+
+    updated = update_incident(incident, status=target)
+    audit(
+        incident_id,
+        "recovery_engine" if payload.automatic else "operator",
+        "recovery_recorded",
+        f"{payload.action_type.value} attempt {payload.attempt_number}: "
+        f"{payload.result.value}, verified={payload.verified}, status -> {target.value}",
+    )
+    return {"duplicate": False, "action": record, "incident": updated}
+
+
+@app.get("/incidents/{incident_id}/recovery")
+def list_recovery(incident_id: str):
+    find_incident(incident_id)
+    return RECOVERY.get(incident_id, [])
+
+
+@app.post("/incidents/{incident_id}/approval", response_model=Incident)
+def decide_approval(incident_id: str, payload: ApprovalIn):
+    incident = find_incident(incident_id)
+    if incident.status != IncidentStatus.AWAITING_APPROVAL:
+        raise ApiError(
+            409,
+            "approval_not_pending",
+            f"incident is '{incident.status.value}', not awaiting approval",
+        )
+    approved = payload.decision == "approve"
+    target = IncidentStatus.RECOVERING if approved else IncidentStatus.ESCALATED
+    ensure_transition(incident.status, target)
+    updated = update_incident(incident, status=target)
+    audit(
+        incident_id,
+        payload.operator,
+        "operator_approved" if approved else "operator_rejected",
+        payload.notes or "",
+    )
+    return updated
+
+
+# ---------------------------------------------------------------
+# Workflow: recovery and approval
+# ---------------------------------------------------------------
+RECOVERY: Dict[str, List[dict]] = {}
+
+
+@app.post("/incidents/{incident_id}/recovery")
+def record_recovery(incident_id: str, payload: RecoveryIn):
+    incident = find_incident(incident_id)
+    actions = RECOVERY.setdefault(incident_id, [])
+
+    # Rule 1: the same idempotency key never creates a second action.
+    if payload.idempotency_key:
+        for existing in actions:
+            if existing.get("idempotency_key") == payload.idempotency_key:
+                return {"duplicate": True, "action": existing, "incident": incident}
+
+    # Rule 2: recovery only on a diagnosed or recovering incident.
+    if incident.status not in (IncidentStatus.DIAGNOSED, IncidentStatus.RECOVERING):
+        raise ApiError(
+            409,
+            "recovery_not_allowed",
+            f"cannot record recovery while incident is '{incident.status.value}'",
+        )
+
+    # Rule 3: automatic actions need low risk; uncertain payments are never retried.
+    if payload.automatic:
+        if incident.risk_level != RiskLevel.LOW:
+            raise ApiError(
+                403,
+                "auto_recovery_not_allowed",
+                "automatic recovery is only allowed for low-risk incidents",
+            )
+        if incident.failure_type == FailureType.PAYMENT_UNCERTAIN:
+            raise ApiError(
+                403,
+                "auto_recovery_not_allowed",
+                "uncertain payments are never retried automatically",
+            )
+
+    # Rule 4: attempts are numbered in order, with no gaps.
+    expected = len(actions) + 1
+    if payload.attempt_number != expected:
+        raise ApiError(
+            409,
+            "attempt_out_of_sequence",
+            f"expected attempt {expected}, got {payload.attempt_number}",
+        )
+
+    # Rule 5: automatic retries are capped.
+    auto_attempts = sum(1 for a in actions if a["automatic"]) + (1 if payload.automatic else 0)
+    if payload.automatic and auto_attempts > MAX_AUTO_RETRIES:
+        raise ApiError(409, "retry_limit_exceeded", "automatic retry limit reached")
+
+    # Decide the next status.
+    current = incident.status
+    if current == IncidentStatus.DIAGNOSED:
+        ensure_transition(current, IncidentStatus.RECOVERING)
+        current = IncidentStatus.RECOVERING
+
+    if payload.action_type == RecoveryAction.ESCALATE:
+        target = IncidentStatus.ESCALATED
+    elif payload.result == RecoveryResult.SUCCESS and payload.verified:
+        target = IncidentStatus.RESOLVED  # Rule 6: only after verification
+    elif (
+        payload.result == RecoveryResult.FAILED
+        and payload.automatic
+        and auto_attempts >= MAX_AUTO_RETRIES
+    ):
+        target = IncidentStatus.ESCALATED
+    else:
+        target = IncidentStatus.RECOVERING
+
+    if target != current:
+        ensure_transition(current, target)
+
+    record = payload.model_dump(mode="json")
+    record.update(
+        action_id=f"ACT-{incident_id[-4:]}-{payload.attempt_number}",
+        incident_id=incident_id,
+        recorded_at=now().isoformat(),
+    )
+    actions.append(record)
+
+    updated = update_incident(incident, status=target)
+    audit(
+        incident_id,
+        "recovery_engine" if payload.automatic else "operator",
+        "recovery_recorded",
+        f"{payload.action_type.value} attempt {payload.attempt_number}: "
+        f"{payload.result.value}, verified={payload.verified}, status -> {target.value}",
+    )
+    return {"duplicate": False, "action": record, "incident": updated}
+
+
+@app.get("/incidents/{incident_id}/recovery")
+def list_recovery(incident_id: str):
+    find_incident(incident_id)
+    return RECOVERY.get(incident_id, [])
+
+
+@app.post("/incidents/{incident_id}/approval", response_model=Incident)
+def decide_approval(incident_id: str, payload: ApprovalIn):
+    incident = find_incident(incident_id)
+    if incident.status != IncidentStatus.AWAITING_APPROVAL:
+        raise ApiError(
+            409,
+            "approval_not_pending",
+            f"incident is '{incident.status.value}', not awaiting approval",
+        )
+    approved = payload.decision == "approve"
+    target = IncidentStatus.RECOVERING if approved else IncidentStatus.ESCALATED
+    ensure_transition(incident.status, target)
+    updated = update_incident(incident, status=target)
+    audit(
+        incident_id,
+        payload.operator,
+        "operator_approved" if approved else "operator_rejected",
+        payload.notes or "",
+    )
+    return updated
