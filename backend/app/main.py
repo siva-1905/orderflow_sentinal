@@ -3,7 +3,7 @@ from typing import Dict, List, Optional
 
 from fastapi import FastAPI
 
-from backend.app.errors import ApiError, register_error_handlers
+from backend.app.errors import ERROR_RESPONSES, ApiError, register_error_handlers
 from contracts.enums import RecoveryAction, RecoveryResult
 
 from contracts.enums import (
@@ -23,7 +23,7 @@ from contracts.models import (
     RecoveryIn,
 )
 
-app = FastAPI(title="OrderFlow Sentinel API", version="0.1.0")
+app = FastAPI(title="OrderFlow Sentinel API", version="0.1.0", responses=ERROR_RESPONSES)
 register_error_handlers(app)
 
 # In-memory storage for the stub. Phase 2 replaces this with SQLite.
@@ -445,3 +445,4 @@ def decide_approval(incident_id: str, payload: ApprovalIn):
         payload.notes or "",
     )
     return updated
+

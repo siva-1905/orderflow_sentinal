@@ -34,3 +34,27 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(StarletteHTTPException)
     async def handle_http_error(request: Request, exc: StarletteHTTPException):
         return error_response(exc.status_code, "http_error", str(exc.detail))
+
+
+from typing import List, Optional
+
+from pydantic import BaseModel
+
+
+class ErrorDetail(BaseModel):
+    field: str
+    message: str
+
+
+class ErrorResponse(BaseModel):
+    error: str
+    code: str
+    details: Optional[List[ErrorDetail]] = None
+
+
+ERROR_RESPONSES = {
+    403: {"model": ErrorResponse, "description": "Action not allowed"},
+    404: {"model": ErrorResponse, "description": "Not found"},
+    409: {"model": ErrorResponse, "description": "Conflicts with current state"},
+    422: {"model": ErrorResponse, "description": "Validation error"},
+}
