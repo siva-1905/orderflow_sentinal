@@ -1,9 +1,15 @@
-from datetime import datetime
-from typing import Optional
+﻿from datetime import datetime
+from typing import List, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
-from contracts.enums import Service
+from contracts.enums import (
+    FailureCategory,
+    FailureType,
+    IncidentStatus,
+    RiskLevel,
+    Service,
+)
 
 
 class OrderEvent(BaseModel):
@@ -23,3 +29,27 @@ class OrderEvent(BaseModel):
         if value.tzinfo is None:
             raise ValueError("timestamp must include a timezone, use UTC")
         return value
+
+
+class IncidentCreate(BaseModel):
+    """What the detector sends when it finds a failure."""
+
+    order_id: str = Field(..., pattern=r"^ORD-\d+$")
+    category: FailureCategory
+    failure_type: FailureType
+    failing_service: Service
+    evidence: List[str] = Field(default_factory=list)
+
+
+class Incident(IncidentCreate):
+    """The full incident record the backend stores and returns."""
+
+    incident_id: str
+    status: IncidentStatus = IncidentStatus.DETECTED
+    root_cause: Optional[str] = None
+    confidence: Optional[float] = Field(None, ge=0, le=1)
+    risk_level: Optional[RiskLevel] = None
+    recommended_action: Optional[str] = None
+    version: int = 1
+    created_at: datetime
+    updated_at: datetime
