@@ -44,3 +44,15 @@ class RiskLevel(str, Enum):
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"
+
+
+class RecoveryAction(str, Enum):
+    RETRY = "retry"
+    FALLBACK_ROUTE = "fallback_route"
+    RESUBMIT = "resubmit"
+    ESCALATE = "escalate"
+
+
+class RecoveryResult(str, Enum):
+    SUCCESS = "success"
+    FAILED = "failed"

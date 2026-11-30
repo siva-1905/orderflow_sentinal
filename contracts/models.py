@@ -1,8 +1,9 @@
 ﻿from datetime import datetime
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
+from contracts.enums import RecoveryAction, RecoveryResult
 from contracts.enums import (
     FailureCategory,
     FailureType,
@@ -53,3 +54,34 @@ class Incident(IncidentCreate):
     version: int = 1
     created_at: datetime
     updated_at: datetime
+
+
+
+class DiagnosisIn(BaseModel):
+    """What the root-cause module sends after analysing an incident."""
+
+    root_cause: str = Field(..., min_length=1)
+    confidence: float = Field(..., ge=0, le=1)
+    evidence: List[str] = Field(default_factory=list)
+    risk_level: RiskLevel
+    recommended_action: str = Field(..., min_length=1)
+
+
+class RecoveryIn(BaseModel):
+    """What the resolution engine sends after each recovery attempt."""
+
+    action_type: RecoveryAction
+    attempt_number: int = Field(..., ge=1)
+    automatic: bool
+    result: RecoveryResult
+    verified: bool = False
+    idempotency_key: Optional[str] = None
+    notes: Optional[str] = None
+
+
+class ApprovalIn(BaseModel):
+    """What the dashboard sends when an operator decides."""
+
+    decision: Literal["approve", "reject"]
+    operator: str = Field(..., min_length=1)
+    notes: Optional[str] = None

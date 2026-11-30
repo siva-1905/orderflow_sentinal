@@ -12,7 +12,15 @@ from contracts.enums import (
     RiskLevel,
     Service,
 )
-from contracts.models import Incident, IncidentCreate, OrderEvent
+from backend.app.services.lifecycle import ensure_transition
+from contracts.models import (
+    ApprovalIn,
+    DiagnosisIn,
+    Incident,
+    IncidentCreate,
+    OrderEvent,
+    RecoveryIn,
+)
 
 app = FastAPI(title="OrderFlow Sentinel API", version="0.1.0")
 register_error_handlers(app)
@@ -76,6 +84,7 @@ def get_incident(incident_id: str):
 def seed():
     """Creates sample incidents so teammates can build without real data."""
     INCIDENTS.clear()
+    AUDIT.clear()
     samples = [
         dict(
             order_id="ORD-1025",
@@ -120,3 +129,70 @@ def seed():
         INCIDENTS[incident.incident_id] = incident
     return {"seeded": len(INCIDENTS)}
 
+
+
+
+# ---------------------------------------------------------------
+# Workflow: helpers
+# ---------------------------------------------------------------
+MAX_AUTO_RETRIES = 3
+AUDIT: Dict[str, List[dict]] = {}
+
+NEXT_STATUS_BY_RISK = {
+    RiskLevel.LOW: IncidentStatus.DIAGNOSED,
+    RiskLevel.MEDIUM: IncidentStatus.AWAITING_APPROVAL,
+    RiskLevel.HIGH: IncidentStatus.ESCALATED,
+}
+
+
+def find_incident(incident_id: str) -> Incident:
+    incident = INCIDENTS.get(incident_id)
+    if incident is None:
+        raise ApiError(404, "incident_not_found", "incident not found")
+    return incident
+
+
+def audit(incident_id: str, actor: str, action: str, detail: str = "") -> None:
+    AUDIT.setdefault(incident_id, []).append(
+        {"time": now().isoformat(), "actor": actor, "action": action, "detail": detail}
+    )
+
+
+def update_incident(incident: Incident, **changes) -> Incident:
+    updated = incident.model_copy(
+        update={**changes, "version": incident.version + 1, "updated_at": now()}
+    )
+    INCIDENTS[incident.incident_id] = updated
+    return updated
+
+
+# ---------------------------------------------------------------
+# Workflow: diagnosis and audit
+# ---------------------------------------------------------------
+@app.post("/incidents/{incident_id}/diagnosis", response_model=Incident)
+def add_diagnosis(incident_id: str, payload: DiagnosisIn):
+    incident = find_incident(incident_id)
+    new_status = NEXT_STATUS_BY_RISK[payload.risk_level]
+    ensure_transition(incident.status, new_status)
+    updated = update_incident(
+        incident,
+        status=new_status,
+        root_cause=payload.root_cause,
+        confidence=payload.confidence,
+        risk_level=payload.risk_level,
+        recommended_action=payload.recommended_action,
+        evidence=incident.evidence + payload.evidence,
+    )
+    audit(
+        incident_id,
+        "diagnosis_module",
+        "diagnosis_added",
+        f"risk={payload.risk_level.value}, status -> {new_status.value}",
+    )
+    return updated
+
+
+@app.get("/incidents/{incident_id}/audit")
+def get_audit(incident_id: str):
+    find_incident(incident_id)
+    return AUDIT.get(incident_id, [])
