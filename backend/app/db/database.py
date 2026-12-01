@@ -45,3 +45,11 @@ def init_db() -> None:
     from backend.app.db import models  # noqa: F401  (registers the tables)
 
     Base.metadata.create_all(bind=engine)
+
+
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
