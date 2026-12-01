@@ -241,6 +241,17 @@ def record_recovery(incident_id: str, payload: RecoveryIn):
                 "uncertain payments are never retried automatically",
             )
 
+    # Rule 3b: a retry of an uncertain payment must carry an idempotency key.
+    if (
+        incident.failure_type == FailureType.PAYMENT_UNCERTAIN
+        and payload.action_type in (RecoveryAction.RETRY, RecoveryAction.RESUBMIT)
+        and not payload.idempotency_key
+    ):
+        raise ApiError(
+            422,
+            "idempotency_key_required",
+            "retrying an uncertain payment requires an idempotency key",
+        )
     # Rule 4: attempts are numbered in order, with no gaps.
     expected = len(actions) + 1
     if payload.attempt_number != expected:
@@ -364,6 +375,17 @@ def record_recovery(incident_id: str, payload: RecoveryIn):
                 "uncertain payments are never retried automatically",
             )
 
+    # Rule 3b: a retry of an uncertain payment must carry an idempotency key.
+    if (
+        incident.failure_type == FailureType.PAYMENT_UNCERTAIN
+        and payload.action_type in (RecoveryAction.RETRY, RecoveryAction.RESUBMIT)
+        and not payload.idempotency_key
+    ):
+        raise ApiError(
+            422,
+            "idempotency_key_required",
+            "retrying an uncertain payment requires an idempotency key",
+        )
     # Rule 4: attempts are numbered in order, with no gaps.
     expected = len(actions) + 1
     if payload.attempt_number != expected:
@@ -540,3 +562,4 @@ def metrics_summary():
         auto_resolved_percent=percent,
         mttr_seconds=mttr,
     )
+

@@ -147,3 +147,14 @@ def test_no_recovery_on_escalated_incident():
     response = post_recovery(incident_id, 1)
     assert response.status_code == 409
     assert response.json()["code"] == "recovery_not_allowed"
+
+
+def test_manual_retry_of_uncertain_payment_requires_idempotency_key():
+    incident_id = make_incident(failure_type="payment_uncertain", service="payment")
+    diagnose(incident_id, "medium")
+    decide(incident_id, "approve")
+    refused = post_recovery(incident_id, 1, automatic=False)
+    assert refused.status_code == 422
+    assert refused.json()["code"] == "idempotency_key_required"
+    allowed = post_recovery(incident_id, 1, automatic=False, key="pay-ORD-3001-001")
+    assert allowed.status_code == 200
