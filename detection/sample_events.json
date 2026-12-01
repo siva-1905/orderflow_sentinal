@@ -19,5 +19,8 @@
   {"event_id": "EVT-0013", "order_id": "ORD-1030", "service": "oms", "status_code": 200, "latency_ms": 200, "retry_count": 0, "error_message": null, "timestamp": "2026-12-01T10:05:01Z"},
   {"event_id": "EVT-0014", "order_id": "ORD-1030", "service": "inventory", "status_code": 200, "latency_ms": 250, "retry_count": 0, "error_message": null, "timestamp": "2026-12-01T10:05:02Z"},
   {"event_id": "EVT-0015", "order_id": "ORD-1030", "service": "payment", "status_code": 200, "latency_ms": 300, "retry_count": 0, "error_message": null, "timestamp": "2026-12-01T10:05:03Z"},
-  {"event_id": "EVT-0016", "order_id": "ORD-1030", "service": "provisioning", "status_code": 200, "latency_ms": 350, "retry_count": 0, "error_message": null, "timestamp": "2026-12-01T10:05:04Z"}
+  {"event_id": "EVT-0016", "order_id": "ORD-1030", "service": "provisioning", "status_code": 200, "latency_ms": 350, "retry_count": 0, "error_message": null, "timestamp": "2026-12-01T10:05:04Z"},
+    {"event_id": "EVT-0017", "order_id": "ORD-1031", "service": "crm", "status_code": 200, "latency_ms": 150, "retry_count": 0, "error_message": null, "timestamp": "2026-12-01T10:06:00Z"},
+  {"event_id": "EVT-0018", "order_id": "ORD-1031", "service": "oms", "status_code": 200, "latency_ms": 200, "retry_count": 0, "error_message": null, "timestamp": "2026-12-01T10:06:01Z"},
+  {"event_id": "EVT-0019", "order_id": "ORD-1031", "service": "inventory", "status_code": 200, "latency_ms": 250, "retry_count": 0, "error_message": null, "timestamp": "2026-12-01T10:06:02Z"}
 ]
