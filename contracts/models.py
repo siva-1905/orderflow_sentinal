@@ -85,3 +85,29 @@ class ApprovalIn(BaseModel):
     decision: Literal["approve", "reject"]
     operator: str = Field(..., min_length=1)
     notes: Optional[str] = None
+
+
+class OrderTimeline(BaseModel):
+    """One order's journey: its events in time order plus related incidents."""
+
+    order_id: str
+    event_count: int
+    events: List[OrderEvent]
+    incident_ids: List[str]
+    services_seen: List[Service]
+    missing_services: List[Service]
+
+
+class MetricsSummary(BaseModel):
+    """Headline numbers for the dashboard."""
+
+    total_events: int
+    total_incidents: int
+    incidents_by_status: dict[str, int]
+    incidents_by_failure_type: dict[str, int]
+    resolved_count: int
+    escalated_count: int
+    auto_resolved_count: int
+    auto_resolved_percent: Optional[float] = None
+    mttr_seconds: Optional[float] = None
+    note: str = "Stub: computed from in-memory data"

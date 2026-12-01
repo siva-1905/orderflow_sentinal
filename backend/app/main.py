@@ -448,3 +448,95 @@ def decide_approval(incident_id: str, payload: ApprovalIn):
 
 
 
+
+
+# ---------------------------------------------------------------
+# Read endpoints for teammates: events, order timeline, metrics
+# ---------------------------------------------------------------
+from fastapi import Path, Query
+
+from contracts.models import MetricsSummary, OrderTimeline
+
+EXPECTED_SERVICE_ORDER = [
+    Service.CRM,
+    Service.OMS,
+    Service.INVENTORY,
+    Service.PAYMENT,
+    Service.PROVISIONING,
+]
+
+
+@app.get("/events", response_model=List[OrderEvent], responses=error_docs(422))
+def list_events(
+    order_id: Optional[str] = Query(None, pattern=r"^ORD-\d+$"),
+    service: Optional[Service] = None,
+    limit: int = Query(100, ge=1, le=1000),
+):
+    items = list(EVENTS.values())
+    if order_id:
+        items = [e for e in items if e.order_id == order_id]
+    if service:
+        items = [e for e in items if e.service == service]
+    items.sort(key=lambda e: e.timestamp)
+    return items[:limit]
+
+
+@app.get(
+    "/orders/{order_id}/timeline",
+    response_model=OrderTimeline,
+    responses=error_docs(404, 422),
+)
+def order_timeline(order_id: str = Path(..., pattern=r"^ORD-\d+$")):
+    events = sorted(
+        (e for e in EVENTS.values() if e.order_id == order_id),
+        key=lambda e: e.timestamp,
+    )
+    incident_ids = [i.incident_id for i in INCIDENTS.values() if i.order_id == order_id]
+    if not events and not incident_ids:
+        raise ApiError(404, "order_not_found", "no events or incidents for this order")
+    seen = {e.service for e in events}
+    return OrderTimeline(
+        order_id=order_id,
+        event_count=len(events),
+        events=events,
+        incident_ids=incident_ids,
+        services_seen=[s for s in EXPECTED_SERVICE_ORDER if s in seen],
+        missing_services=[s for s in EXPECTED_SERVICE_ORDER if s not in seen],
+    )
+
+
+@app.get("/metrics/summary", response_model=MetricsSummary)
+def metrics_summary():
+    incidents = list(INCIDENTS.values())
+    by_status: Dict[str, int] = {}
+    by_type: Dict[str, int] = {}
+    for inc in incidents:
+        by_status[inc.status.value] = by_status.get(inc.status.value, 0) + 1
+        by_type[inc.failure_type.value] = by_type.get(inc.failure_type.value, 0) + 1
+
+    resolved = [i for i in incidents if i.status == IncidentStatus.RESOLVED]
+    escalated = [i for i in incidents if i.status == IncidentStatus.ESCALATED]
+    auto_resolved = [
+        i
+        for i in resolved
+        if RECOVERY.get(i.incident_id)
+        and all(a["automatic"] for a in RECOVERY[i.incident_id])
+    ]
+
+    mttr = None
+    if resolved:
+        total = sum((i.updated_at - i.created_at).total_seconds() for i in resolved)
+        mttr = round(total / len(resolved), 2)
+    percent = round(100 * len(auto_resolved) / len(incidents), 1) if incidents else None
+
+    return MetricsSummary(
+        total_events=len(EVENTS),
+        total_incidents=len(incidents),
+        incidents_by_status=by_status,
+        incidents_by_failure_type=by_type,
+        resolved_count=len(resolved),
+        escalated_count=len(escalated),
+        auto_resolved_count=len(auto_resolved),
+        auto_resolved_percent=percent,
+        mttr_seconds=mttr,
+    )
