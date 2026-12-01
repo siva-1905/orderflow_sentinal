@@ -58,3 +58,13 @@ ERROR_RESPONSES = {
     409: {"model": ErrorResponse, "description": "Conflicts with current state"},
     422: {"model": ErrorResponse, "description": "Validation error"},
 }
+
+
+def error_docs(*codes):
+    names = {
+        403: "Action not allowed",
+        404: "Not found",
+        409: "Conflicts with current state",
+        422: "Validation error",
+    }
+    return {c: {"model": ErrorResponse, "description": names[c]} for c in codes}
