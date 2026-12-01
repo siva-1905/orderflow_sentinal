@@ -1,9 +1,16 @@
 """Turns a list of order events into incidents (IncidentCreate objects)."""
-from typing import Dict, List, Tuple
+from datetime import datetime, timezone
+from typing import Dict, List, Optional, Tuple
 
-from contracts.enums import Service
+from contracts.enums import FailureCategory, FailureType, Service
 from contracts.models import IncidentCreate, OrderEvent
-from detection.rules import REPEATED_FAILURE_COUNT, Classification, classify_event
+from detection.rules import (
+    REPEATED_FAILURE_COUNT,
+    SLA_DELAY_SECONDS,
+    Classification,
+    classify_event,
+    find_sla_delay,
+)
 
 
 def detect_failures(events: List[OrderEvent]) -> List[IncidentCreate]:
@@ -52,3 +59,46 @@ def detect_failures(events: List[OrderEvent]) -> List[IncidentCreate]:
             )
         )
     return incidents
+
+
+def detect_sla_delays(
+    events: List[OrderEvent], now: Optional[datetime] = None
+) -> List[IncidentCreate]:
+    """One incident for every order that is stuck waiting for its next stage.
+
+    `now` can be passed in for testing; by default the current UTC time is used.
+    """
+    now = now or datetime.now(timezone.utc)
+
+    by_order: Dict[str, List[OrderEvent]] = {}
+    for event in events:
+        by_order.setdefault(event.order_id, []).append(event)
+
+    incidents: List[IncidentCreate] = []
+    for order_id, order_events in by_order.items():
+        delay = find_sla_delay(order_events, now)
+        if delay is None:
+            continue
+        incidents.append(
+            IncidentCreate(
+                order_id=order_id,
+                category=FailureCategory.ORDER_DELAY,
+                failure_type=FailureType.SLA_DELAY,
+                failing_service=delay.waiting_for,
+                evidence=[
+                    f"no event for {delay.waited_seconds} s after "
+                    f"{delay.last_service.value} at {delay.last_time.isoformat()} "
+                    f"(SLA limit {SLA_DELAY_SECONDS} s)",
+                    f"order is waiting for stage: {delay.waiting_for.value}",
+                    f"completed stages: {', '.join(delay.completed)}",
+                ],
+            )
+        )
+    return incidents
+
+
+def detect_all(
+    events: List[OrderEvent], now: Optional[datetime] = None
+) -> List[IncidentCreate]:
+    """Failure incidents plus SLA delay incidents."""
+    return detect_failures(events) + detect_sla_delays(events, now)
