@@ -48,3 +48,15 @@ def test_validation_error_uses_standard_format():
     assert body["code"] == "validation_error"
     assert "details" in body
 
+
+
+def test_no_route_is_registered_twice():
+    from collections import Counter
+
+    counts = Counter(
+        (method, route.path)
+        for route in app.routes
+        if hasattr(route, "methods")
+        for method in route.methods
+    )
+    assert [key for key, n in counts.items() if n > 1] == []
