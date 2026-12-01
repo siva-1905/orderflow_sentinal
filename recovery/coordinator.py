@@ -23,9 +23,20 @@ def coordinate_recovery(
 ) -> dict:
     """Execute one recovery workflow and record its result."""
 
-    api.get_incident(incident_id)
+    incident = api.get_incident(incident_id)
     attempts = api.get_recovery_attempts(incident_id)
 
+    # Prevent repeating a downstream operation for an existing attempt.
+    if idempotency_key:
+        for existing_attempt in attempts:
+            if existing_attempt.get("idempotency_key") == idempotency_key:
+                return {
+                    "duplicate": True,
+                    "action": existing_attempt,
+                    "incident": incident,
+                }
+
+    # Get the next attempt number from the backend.
     attempt_number = len(attempts) + 1
 
     # Capture the actual downstream operation result.

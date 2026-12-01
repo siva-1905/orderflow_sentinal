@@ -77,3 +77,49 @@ def test_unverified_success_does_not_resolve_incident():
         assert result["action"]["result"] == "success"
         assert result["action"]["verified"] is False
         assert result["incident"]["status"] == "recovering"
+def test_duplicate_idempotency_key_does_not_repeat_operation():
+    with TestClient(app) as client:
+        api = RecoveryAPIClient(client)
+        client.post("/dev/seed")
+
+        diagnosis = client.post(
+            "/incidents/INC-0001/diagnosis",
+            json={
+                "root_cause": "Temporary provisioning timeout",
+                "confidence": 0.9,
+                "evidence": [],
+                "risk_level": "low",
+                "recommended_action": "retry",
+            },
+        )
+        assert diagnosis.status_code == 200
+
+        calls = []
+
+        def operation():
+            calls.append("called")
+            return "provisioning completed"
+
+        first = coordinate_recovery(
+            api,
+            "INC-0001",
+            operation,
+            action_type=RecoveryAction.RETRY,
+            automatic=True,
+            verify=lambda result: result == "provisioning completed",
+            idempotency_key="test-key-001",
+        )
+
+        second = coordinate_recovery(
+            api,
+            "INC-0001",
+            operation,
+            action_type=RecoveryAction.RETRY,
+            automatic=True,
+            verify=lambda result: result == "provisioning completed",
+            idempotency_key="test-key-001",
+        )
+
+        assert first["duplicate"] is False
+        assert second["duplicate"] is True
+        assert len(calls) == 1
