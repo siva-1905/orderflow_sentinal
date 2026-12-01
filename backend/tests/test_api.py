@@ -32,7 +32,7 @@ def test_seed_then_list_and_filter():
     assert len(client.get("/incidents").json()) == 3
     awaiting = client.get("/incidents", params={"status": "awaiting_approval"}).json()
     assert len(awaiting) == 1
-    assert awaiting[0]["risk_level"] == "high"
+    assert awaiting[0]["risk_level"] == "medium"
 
 
 def test_unknown_incident_returns_404():
@@ -47,3 +47,4 @@ def test_validation_error_uses_standard_format():
     assert response.status_code == 422
     assert body["code"] == "validation_error"
     assert "details" in body
+

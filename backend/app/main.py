@@ -102,7 +102,7 @@ def seed():
             failure_type=FailureType.PAYMENT_UNCERTAIN,
             failing_service=Service.PAYMENT,
             evidence=["Payment API timed out; charge outcome unknown"],
-            status=IncidentStatus.AWAITING_APPROVAL,
+            status=IncidentStatus.ESCALATED,
             root_cause="Payment outcome unknown after timeout",
             confidence=0.9,
             risk_level=RiskLevel.HIGH,
@@ -114,7 +114,7 @@ def seed():
             failure_type=FailureType.VALIDATION_REJECT,
             failing_service=Service.OMS,
             evidence=["Address failed validation"],
-            status=IncidentStatus.DIAGNOSED,
+            status=IncidentStatus.AWAITING_APPROVAL,
             root_cause="Address format invalid",
             confidence=0.8,
             risk_level=RiskLevel.MEDIUM,
@@ -445,5 +445,6 @@ def decide_approval(incident_id: str, payload: ApprovalIn):
         payload.notes or "",
     )
     return updated
+
 
 
