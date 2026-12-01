@@ -3,7 +3,7 @@ from typing import Dict, List, Optional
 
 from fastapi import FastAPI
 
-from backend.app.errors import ERROR_RESPONSES, ApiError, register_error_handlers
+from backend.app.errors import ApiError, error_docs, register_error_handlers
 from contracts.enums import RecoveryAction, RecoveryResult
 
 from contracts.enums import (
@@ -23,7 +23,7 @@ from contracts.models import (
     RecoveryIn,
 )
 
-app = FastAPI(title="OrderFlow Sentinel API", version="0.1.0", responses=ERROR_RESPONSES)
+app = FastAPI(title="OrderFlow Sentinel API", version="0.1.0")
 register_error_handlers(app)
 
 # In-memory storage for the stub. Phase 2 replaces this with SQLite.
@@ -47,13 +47,13 @@ def health():
     return {"status": "ok"}
 
 
-@app.post("/events", status_code=201)
+@app.post("/events", status_code=201, responses=error_docs(422))
 def ingest_event(event: OrderEvent):
     EVENTS[event.event_id] = event
     return {"stored": event.event_id}
 
 
-@app.post("/incidents", response_model=Incident, status_code=201)
+@app.post("/incidents", response_model=Incident, status_code=201, responses=error_docs(422))
 def create_incident(payload: IncidentCreate):
     incident = Incident(
         **payload.model_dump(),
@@ -65,7 +65,7 @@ def create_incident(payload: IncidentCreate):
     return incident
 
 
-@app.get("/incidents", response_model=List[Incident])
+@app.get("/incidents", response_model=List[Incident], responses=error_docs(422))
 def list_incidents(status: Optional[IncidentStatus] = None):
     items = list(INCIDENTS.values())
     if status:
@@ -73,7 +73,7 @@ def list_incidents(status: Optional[IncidentStatus] = None):
     return items
 
 
-@app.get("/incidents/{incident_id}", response_model=Incident)
+@app.get("/incidents/{incident_id}", response_model=Incident, responses=error_docs(404))
 def get_incident(incident_id: str):
     incident = INCIDENTS.get(incident_id)
     if incident is None:
@@ -102,7 +102,7 @@ def seed():
             failure_type=FailureType.PAYMENT_UNCERTAIN,
             failing_service=Service.PAYMENT,
             evidence=["Payment API timed out; charge outcome unknown"],
-            status=IncidentStatus.AWAITING_APPROVAL,
+            status=IncidentStatus.ESCALATED,
             root_cause="Payment outcome unknown after timeout",
             confidence=0.9,
             risk_level=RiskLevel.HIGH,
@@ -114,7 +114,7 @@ def seed():
             failure_type=FailureType.VALIDATION_REJECT,
             failing_service=Service.OMS,
             evidence=["Address failed validation"],
-            status=IncidentStatus.DIAGNOSED,
+            status=IncidentStatus.AWAITING_APPROVAL,
             root_cause="Address format invalid",
             confidence=0.8,
             risk_level=RiskLevel.MEDIUM,
@@ -171,7 +171,7 @@ def update_incident(incident: Incident, **changes) -> Incident:
 # ---------------------------------------------------------------
 # Workflow: diagnosis and audit
 # ---------------------------------------------------------------
-@app.post("/incidents/{incident_id}/diagnosis", response_model=Incident)
+@app.post("/incidents/{incident_id}/diagnosis", response_model=Incident, responses=error_docs(404, 409, 422))
 def add_diagnosis(incident_id: str, payload: DiagnosisIn):
     incident = find_incident(incident_id)
     new_status = NEXT_STATUS_BY_RISK[payload.risk_level]
@@ -194,7 +194,7 @@ def add_diagnosis(incident_id: str, payload: DiagnosisIn):
     return updated
 
 
-@app.get("/incidents/{incident_id}/audit")
+@app.get("/incidents/{incident_id}/audit", responses=error_docs(404))
 def get_audit(incident_id: str):
     find_incident(incident_id)
     return AUDIT.get(incident_id, [])
@@ -207,7 +207,7 @@ def get_audit(incident_id: str):
 RECOVERY: Dict[str, List[dict]] = {}
 
 
-@app.post("/incidents/{incident_id}/recovery")
+@app.post("/incidents/{incident_id}/recovery", responses=error_docs(403, 404, 409, 422))
 def record_recovery(incident_id: str, payload: RecoveryIn):
     incident = find_incident(incident_id)
     actions = RECOVERY.setdefault(incident_id, [])
@@ -241,6 +241,17 @@ def record_recovery(incident_id: str, payload: RecoveryIn):
                 "uncertain payments are never retried automatically",
             )
 
+    # Rule 3b: a retry of an uncertain payment must carry an idempotency key.
+    if (
+        incident.failure_type == FailureType.PAYMENT_UNCERTAIN
+        and payload.action_type in (RecoveryAction.RETRY, RecoveryAction.RESUBMIT)
+        and not payload.idempotency_key
+    ):
+        raise ApiError(
+            422,
+            "idempotency_key_required",
+            "retrying an uncertain payment requires an idempotency key",
+        )
     # Rule 4: attempts are numbered in order, with no gaps.
     expected = len(actions) + 1
     if payload.attempt_number != expected:
@@ -296,13 +307,13 @@ def record_recovery(incident_id: str, payload: RecoveryIn):
     return {"duplicate": False, "action": record, "incident": updated}
 
 
-@app.get("/incidents/{incident_id}/recovery")
+@app.get("/incidents/{incident_id}/recovery", responses=error_docs(404))
 def list_recovery(incident_id: str):
     find_incident(incident_id)
     return RECOVERY.get(incident_id, [])
 
 
-@app.post("/incidents/{incident_id}/approval", response_model=Incident)
+@app.post("/incidents/{incident_id}/approval", response_model=Incident, responses=error_docs(404, 409, 422))
 def decide_approval(incident_id: str, payload: ApprovalIn):
     incident = find_incident(incident_id)
     if incident.status != IncidentStatus.AWAITING_APPROVAL:
@@ -330,7 +341,7 @@ def decide_approval(incident_id: str, payload: ApprovalIn):
 RECOVERY: Dict[str, List[dict]] = {}
 
 
-@app.post("/incidents/{incident_id}/recovery")
+@app.post("/incidents/{incident_id}/recovery", responses=error_docs(403, 404, 409, 422))
 def record_recovery(incident_id: str, payload: RecoveryIn):
     incident = find_incident(incident_id)
     actions = RECOVERY.setdefault(incident_id, [])
@@ -364,6 +375,17 @@ def record_recovery(incident_id: str, payload: RecoveryIn):
                 "uncertain payments are never retried automatically",
             )
 
+    # Rule 3b: a retry of an uncertain payment must carry an idempotency key.
+    if (
+        incident.failure_type == FailureType.PAYMENT_UNCERTAIN
+        and payload.action_type in (RecoveryAction.RETRY, RecoveryAction.RESUBMIT)
+        and not payload.idempotency_key
+    ):
+        raise ApiError(
+            422,
+            "idempotency_key_required",
+            "retrying an uncertain payment requires an idempotency key",
+        )
     # Rule 4: attempts are numbered in order, with no gaps.
     expected = len(actions) + 1
     if payload.attempt_number != expected:
@@ -419,13 +441,13 @@ def record_recovery(incident_id: str, payload: RecoveryIn):
     return {"duplicate": False, "action": record, "incident": updated}
 
 
-@app.get("/incidents/{incident_id}/recovery")
+@app.get("/incidents/{incident_id}/recovery", responses=error_docs(404))
 def list_recovery(incident_id: str):
     find_incident(incident_id)
     return RECOVERY.get(incident_id, [])
 
 
-@app.post("/incidents/{incident_id}/approval", response_model=Incident)
+@app.post("/incidents/{incident_id}/approval", response_model=Incident, responses=error_docs(404, 409, 422))
 def decide_approval(incident_id: str, payload: ApprovalIn):
     incident = find_incident(incident_id)
     if incident.status != IncidentStatus.AWAITING_APPROVAL:
@@ -445,4 +467,99 @@ def decide_approval(incident_id: str, payload: ApprovalIn):
         payload.notes or "",
     )
     return updated
+
+
+
+
+
+# ---------------------------------------------------------------
+# Read endpoints for teammates: events, order timeline, metrics
+# ---------------------------------------------------------------
+from fastapi import Path, Query
+
+from contracts.models import MetricsSummary, OrderTimeline
+
+EXPECTED_SERVICE_ORDER = [
+    Service.CRM,
+    Service.OMS,
+    Service.INVENTORY,
+    Service.PAYMENT,
+    Service.PROVISIONING,
+]
+
+
+@app.get("/events", response_model=List[OrderEvent], responses=error_docs(422))
+def list_events(
+    order_id: Optional[str] = Query(None, pattern=r"^ORD-\d+$"),
+    service: Optional[Service] = None,
+    limit: int = Query(100, ge=1, le=1000),
+):
+    items = list(EVENTS.values())
+    if order_id:
+        items = [e for e in items if e.order_id == order_id]
+    if service:
+        items = [e for e in items if e.service == service]
+    items.sort(key=lambda e: e.timestamp)
+    return items[:limit]
+
+
+@app.get(
+    "/orders/{order_id}/timeline",
+    response_model=OrderTimeline,
+    responses=error_docs(404, 422),
+)
+def order_timeline(order_id: str = Path(..., pattern=r"^ORD-\d+$")):
+    events = sorted(
+        (e for e in EVENTS.values() if e.order_id == order_id),
+        key=lambda e: e.timestamp,
+    )
+    incident_ids = [i.incident_id for i in INCIDENTS.values() if i.order_id == order_id]
+    if not events and not incident_ids:
+        raise ApiError(404, "order_not_found", "no events or incidents for this order")
+    seen = {e.service for e in events}
+    return OrderTimeline(
+        order_id=order_id,
+        event_count=len(events),
+        events=events,
+        incident_ids=incident_ids,
+        services_seen=[s for s in EXPECTED_SERVICE_ORDER if s in seen],
+        missing_services=[s for s in EXPECTED_SERVICE_ORDER if s not in seen],
+    )
+
+
+@app.get("/metrics/summary", response_model=MetricsSummary)
+def metrics_summary():
+    incidents = list(INCIDENTS.values())
+    by_status: Dict[str, int] = {}
+    by_type: Dict[str, int] = {}
+    for inc in incidents:
+        by_status[inc.status.value] = by_status.get(inc.status.value, 0) + 1
+        by_type[inc.failure_type.value] = by_type.get(inc.failure_type.value, 0) + 1
+
+    resolved = [i for i in incidents if i.status == IncidentStatus.RESOLVED]
+    escalated = [i for i in incidents if i.status == IncidentStatus.ESCALATED]
+    auto_resolved = [
+        i
+        for i in resolved
+        if RECOVERY.get(i.incident_id)
+        and all(a["automatic"] for a in RECOVERY[i.incident_id])
+    ]
+
+    mttr = None
+    if resolved:
+        total = sum((i.updated_at - i.created_at).total_seconds() for i in resolved)
+        mttr = round(total / len(resolved), 2)
+    percent = round(100 * len(auto_resolved) / len(incidents), 1) if incidents else None
+
+    return MetricsSummary(
+        total_events=len(EVENTS),
+        total_incidents=len(incidents),
+        incidents_by_status=by_status,
+        incidents_by_failure_type=by_type,
+        resolved_count=len(resolved),
+        escalated_count=len(escalated),
+        auto_resolved_count=len(auto_resolved),
+        auto_resolved_percent=percent,
+        mttr_seconds=mttr,
+    )
 
