@@ -37,3 +37,10 @@ __pycache__/
 *.njsproj
 *.sln
 *.sw?
+
+# Python virtual environment
+.venv/
+venv/
+
+# Node dependencies
+node_modules/
