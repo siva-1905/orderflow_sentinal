@@ -1,3 +1,4 @@
+
 # Logs
 logs
 *.log
@@ -7,22 +8,32 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-node_modules
-dist
-dist-ssr
+# Node.js dependencies and build files
+node_modules/
+dist/
+dist-ssr/
 *.local
+
+# Python files
+venv/
+__pycache__/
+*.pyc
+
+# Database files
+*.db
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
 
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
-.idea
+.idea/
 .DS_Store
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
-# Environment variables and secrets
-.env
-.env.*
-!.env.example
