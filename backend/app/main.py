@@ -33,18 +33,14 @@ app = FastAPI(title="OrderFlow Sentinel API", version="0.1.0")
 register_error_handlers(app)
 init_db()
 
-# In-memory storage for the stub. Phase 2 replaces this with SQLite.
-INCIDENTS: Dict[str, Incident] = {}
-
 def now() -> datetime:
     return datetime.now(timezone.utc)
 
-def next_incident_id() -> str:
-    return f"INC-{len(INCIDENTS) + 1:04d}"
 
 @app.get("/")
 def root():
     return {"service": "OrderFlow Sentinel API", "docs": "/docs", "health": "/health"}
+
 
 @app.get("/health")
 def health():
@@ -58,38 +54,26 @@ def ingest_event(event: OrderEvent, db: Session = Depends(get_db)):
 
 
 @app.post("/incidents", response_model=Incident, status_code=201, responses=error_docs(422))
-def create_incident(payload: IncidentCreate):
-    incident = Incident(
-        **payload.model_dump(),
-        incident_id=next_incident_id(),
-        created_at=now(),
-        updated_at=now(),
-    )
-    INCIDENTS[incident.incident_id] = incident
-    return incident
+def create_incident(payload: IncidentCreate, db: Session = Depends(get_db)):
+    row = repository.create_incident(db, now(), **payload.model_dump())
+    return repository.incident_from_row(row)
 
 
 @app.get("/incidents", response_model=List[Incident], responses=error_docs(422))
-def list_incidents(status: Optional[IncidentStatus] = None):
-    items = list(INCIDENTS.values())
-    if status:
-        items = [i for i in items if i.status == status]
-    return items
+def list_incidents(status: Optional[IncidentStatus] = None, db: Session = Depends(get_db)):
+    rows = repository.list_incidents(db, status=status)
+    return [repository.incident_from_row(r) for r in rows]
 
 
 @app.get("/incidents/{incident_id}", response_model=Incident, responses=error_docs(404))
-def get_incident(incident_id: str):
-    incident = INCIDENTS.get(incident_id)
-    if incident is None:
-        raise ApiError(404, "incident_not_found", "incident not found")
-    return incident
+def get_incident(incident_id: str, db: Session = Depends(get_db)):
+    return find_incident(db, incident_id)
 
 
 @app.post("/dev/seed")
-def seed():
+def seed(db: Session = Depends(get_db)):
     """Creates sample incidents so teammates can build without real data."""
-    INCIDENTS.clear()
-    AUDIT.clear()
+    repository.clear_incident_data(db)
     RECOVERY.clear()
     samples = [
         dict(
@@ -126,21 +110,14 @@ def seed():
         ),
     ]
     for sample in samples:
-        incident = Incident(
-            incident_id=next_incident_id(),
-            created_at=now(),
-            updated_at=now(),
-            **sample,
-        )
-        INCIDENTS[incident.incident_id] = incident
-    return {"seeded": len(INCIDENTS)}
+        repository.create_incident(db, now(), **sample)
+    return {"seeded": len(samples)}
 
 
 # ---------------------------------------------------------------
 # Workflow: helpers
 # ---------------------------------------------------------------
 MAX_AUTO_RETRIES = 3
-AUDIT: Dict[str, List[dict]] = {}
 
 NEXT_STATUS_BY_RISK = {
     RiskLevel.LOW: IncidentStatus.DIAGNOSED,
@@ -149,36 +126,32 @@ NEXT_STATUS_BY_RISK = {
 }
 
 
-def find_incident(incident_id: str) -> Incident:
-    incident = INCIDENTS.get(incident_id)
-    if incident is None:
+def find_incident(db: Session, incident_id: str) -> Incident:
+    row = repository.get_incident(db, incident_id)
+    if row is None:
         raise ApiError(404, "incident_not_found", "incident not found")
-    return incident
+    return repository.incident_from_row(row)
 
 
-def audit(incident_id: str, actor: str, action: str, detail: str = "") -> None:
-    AUDIT.setdefault(incident_id, []).append(
-        {"time": now().isoformat(), "actor": actor, "action": action, "detail": detail}
-    )
+def audit(db: Session, incident_id: str, actor: str, action: str, detail: str = "") -> None:
+    repository.append_audit(db, incident_id, now(), actor, action, detail)
 
 
-def update_incident(incident: Incident, **changes) -> Incident:
-    updated = incident.model_copy(
-        update={**changes, "version": incident.version + 1, "updated_at": now()}
-    )
-    INCIDENTS[incident.incident_id] = updated
-    return updated
+def update_incident(db: Session, incident: Incident, **changes) -> Incident:
+    row = repository.get_incident(db, incident.incident_id)
+    return repository.incident_from_row(repository.update_incident(db, row, now(), **changes))
 
 
 # ---------------------------------------------------------------
 # Workflow: diagnosis and audit
 # ---------------------------------------------------------------
 @app.post("/incidents/{incident_id}/diagnosis", response_model=Incident, responses=error_docs(404, 409, 422))
-def add_diagnosis(incident_id: str, payload: DiagnosisIn):
-    incident = find_incident(incident_id)
+def add_diagnosis(incident_id: str, payload: DiagnosisIn, db: Session = Depends(get_db)):
+    incident = find_incident(db, incident_id)
     new_status = NEXT_STATUS_BY_RISK[payload.risk_level]
     ensure_transition(incident.status, new_status)
     updated = update_incident(
+        db,
         incident,
         status=new_status,
         root_cause=payload.root_cause,
@@ -188,6 +161,7 @@ def add_diagnosis(incident_id: str, payload: DiagnosisIn):
         evidence=incident.evidence + payload.evidence,
     )
     audit(
+        db,
         incident_id,
         "diagnosis_module",
         "diagnosis_added",
@@ -197,11 +171,9 @@ def add_diagnosis(incident_id: str, payload: DiagnosisIn):
 
 
 @app.get("/incidents/{incident_id}/audit", responses=error_docs(404))
-def get_audit(incident_id: str):
-    find_incident(incident_id)
-    return AUDIT.get(incident_id, [])
-
-
+def get_audit(incident_id: str, db: Session = Depends(get_db)):
+    find_incident(db, incident_id)
+    return repository.list_audit(db, incident_id)
 
 # ---------------------------------------------------------------
 # Workflow: recovery and approval
@@ -210,8 +182,8 @@ RECOVERY: Dict[str, List[dict]] = {}
 
 
 @app.post("/incidents/{incident_id}/recovery", responses=error_docs(403, 404, 409, 422))
-def record_recovery(incident_id: str, payload: RecoveryIn):
-    incident = find_incident(incident_id)
+def record_recovery(incident_id: str, payload: RecoveryIn, db: Session = Depends(get_db)):
+    incident = find_incident(db,incident_id)
     actions = RECOVERY.setdefault(incident_id, [])
 
     # Rule 1: the same idempotency key never creates a second action.
@@ -259,8 +231,9 @@ def record_recovery(incident_id: str, payload: RecoveryIn):
     )
     actions.append(record)
 
-    updated = update_incident(incident, status=target)
+    updated = update_incident(db, incident, status=target)
     audit(
+        db,
         incident_id,
         "recovery_engine" if payload.automatic else "operator",
         "recovery_recorded",
@@ -271,14 +244,14 @@ def record_recovery(incident_id: str, payload: RecoveryIn):
 
 
 @app.get("/incidents/{incident_id}/recovery", responses=error_docs(404))
-def list_recovery(incident_id: str):
-    find_incident(incident_id)
+def list_recovery(incident_id: str, db: Session = Depends(get_db)):
+    find_incident(db, incident_id)
     return RECOVERY.get(incident_id, [])
 
 @app.post("/incidents/{incident_id}/recovery/check", responses=error_docs(403, 404, 409, 422))
-def check_recovery(incident_id: str, payload: RecoveryCheckIn):
+def check_recovery(incident_id: str, payload: RecoveryCheckIn, db: Session = Depends(get_db)):
     """Pre-flight: runs the same rules as recording, but writes nothing."""
-    incident = find_incident(incident_id)
+    incident = find_incident(db, incident_id)
     actions = RECOVERY.get(incident_id, [])  # .get, never setdefault: no writes
 
     existing = find_duplicate(actions, payload.idempotency_key)
@@ -302,8 +275,8 @@ def check_recovery(incident_id: str, payload: RecoveryCheckIn):
     return {"allowed": True, "duplicate": False, "next_attempt_number": len(actions) + 1}
 
 @app.post("/incidents/{incident_id}/approval", response_model=Incident, responses=error_docs(404, 409, 422))
-def decide_approval(incident_id: str, payload: ApprovalIn):
-    incident = find_incident(incident_id)
+def decide_approval(incident_id: str, payload: ApprovalIn, db: Session = Depends(get_db)):
+    incident = find_incident(db, incident_id)
     if incident.status != IncidentStatus.AWAITING_APPROVAL:
         raise ApiError(
             409,
@@ -313,8 +286,9 @@ def decide_approval(incident_id: str, payload: ApprovalIn):
     approved = payload.decision == "approve"
     target = IncidentStatus.RECOVERING if approved else IncidentStatus.ESCALATED
     ensure_transition(incident.status, target)
-    updated = update_incident(incident, status=target)
+    updated = update_incident(db, incident, status=target)
     audit(
+        db,
         incident_id,
         payload.operator,
         "operator_approved" if approved else "operator_rejected",
@@ -359,7 +333,7 @@ def order_timeline(order_id: str = Path(..., pattern=r"^ORD-\d+$"), db: Session 
         repository.event_from_row(r)
         for r in repository.list_events(db, order_id=order_id)
     ]
-    incident_ids = [i.incident_id for i in INCIDENTS.values() if i.order_id == order_id]
+    incident_ids = [r.incident_id for r in repository.list_incidents(db, order_id=order_id)]
     if not events and not incident_ids:
         raise ApiError(404, "order_not_found", "no events or incidents for this order")
     seen = {e.service for e in events}
@@ -375,7 +349,7 @@ def order_timeline(order_id: str = Path(..., pattern=r"^ORD-\d+$"), db: Session 
 
 @app.get("/metrics/summary", response_model=MetricsSummary)
 def metrics_summary(db: Session = Depends(get_db)):
-    incidents = list(INCIDENTS.values())
+    incidents = [repository.incident_from_row(r) for r in repository.list_incidents(db)]
     by_status: Dict[str, int] = {}
     by_type: Dict[str, int] = {}
     for inc in incidents:
