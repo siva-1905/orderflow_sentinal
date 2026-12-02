@@ -15,6 +15,8 @@ import httpx
 
 from contracts.models import OrderEvent
 from detection.detector import detect_all
+from detection.logging_setup import LOG_FILE, get_logger, log_event, log_incident
+from detection.rules import classify_event
 
 DEFAULT_FILE = Path(__file__).parent / "sample_events.json"
 
@@ -34,6 +36,13 @@ def main() -> None:
     events = load_events(args.file)
     incidents = detect_all(events)
     print(f"Read {len(events)} events, detected {len(incidents)} incidents.\n")
+
+    logger = get_logger()
+    for event in events:
+        log_event(logger, event, classify_event(event))
+    for inc in incidents:
+        log_incident(logger, inc)
+    print(f"JSON logs written to {LOG_FILE}\n")
 
     if args.dry_run:
         for inc in incidents:
