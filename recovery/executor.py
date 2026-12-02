@@ -24,6 +24,8 @@ def execute_recovery(
     failure_type: Optional[FailureType] = None,
     verify: Optional[Callable[[], bool]] = None,
     max_attempts: int = 3,
+    wait_seconds: float = 1.0,
+    max_wait_seconds: float = 8.0,
 ) -> RecoveryIn:
     """Execute a recovery operation safely."""
 
@@ -50,7 +52,8 @@ def execute_recovery(
         run_with_retry(
             operation,
             max_attempts=max_attempts,
-            wait_seconds=0,
+            wait_seconds=wait_seconds,
+            max_wait_seconds=max_wait_seconds,
         )
 
     except (TimeoutError, ConnectionError) as exc:

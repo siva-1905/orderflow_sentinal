@@ -3,10 +3,15 @@
 
 from typing import Any, Callable, Optional
 
-from contracts.enums import RecoveryAction
-from recovery.api_client import RecoveryAPIClient
+import httpx
+
+from contracts.enums import FailureType, RecoveryAction, RiskLevel
+from recovery.api_client import RecoveryAPIClient, RecoveryAPIError
 from recovery.executor import execute_recovery
-from recovery.idempotency import build_idempotency_key
+from recovery.idempotency import (
+    build_idempotency_key,
+    build_payment_idempotency_key,
+)
 
 
 def coordinate_recovery(
@@ -25,35 +30,121 @@ def coordinate_recovery(
     incident = api.get_incident(incident_id)
     attempts = api.get_recovery_attempts(incident_id)
 
-    # Get the next attempt number from the backend.
+    failure_type = FailureType(incident["failure_type"])
+    risk_level = (
+        RiskLevel(incident["risk_level"])
+        if incident.get("risk_level") is not None
+        else None
+    )
+
+    # Automatic recovery is restricted to low-risk incidents.
+    if automatic:
+        if risk_level != RiskLevel.LOW:
+            raise ValueError(
+                "Automatic recovery is only allowed for low-risk incidents."
+            )
+
+        if failure_type == FailureType.PAYMENT_UNCERTAIN:
+            raise ValueError(
+                "Uncertain payments cannot be recovered automatically."
+            )
+
+    # A successful but unverified attempt must never be rerun.
+    unverified_success = next(
+        (
+            attempt
+            for attempt in reversed(attempts)
+            if attempt.get("result") == "success"
+            and not attempt.get("verified", False)
+        ),
+        None,
+    )
+
+    if unverified_success is not None:
+        return {
+            "duplicate": False,
+            "needs_attention": True,
+            "reason": (
+                "A previous recovery succeeded but remains unverified. "
+                "Manual reconciliation is required; no operation was rerun."
+            ),
+            "action": unverified_success,
+            "incident": incident,
+        }
+
+    # The backend determines the next attempt number.
     attempt_number = len(attempts) + 1
 
-    # Generate a key once, before any downstream retries.
-    if not idempotency_key:
-        idempotency_key = build_idempotency_key(
-            order_id=incident["order_id"],
-            action_type=action_type,
-            attempt_number=attempt_number,
-        )
+    # This key identifies one backend recovery attempt.
+    attempt_key = idempotency_key or build_idempotency_key(
+        order_id=incident["order_id"],
+        action_type=action_type,
+        attempt_number=attempt_number,
+    )
 
-    # Avoid repeating an operation for an existing attempt.
-    for existing_attempt in attempts:
-        if existing_attempt.get("idempotency_key") == idempotency_key:
+    # Check permission before executing the downstream operation.
+    preflight = api.check_recovery(
+        incident_id,
+        {
+            "action_type": action_type.value,
+            "attempt_number": attempt_number,
+            "automatic": automatic,
+            "idempotency_key": attempt_key,
+        },
+    )
+
+    if preflight.get("duplicate"):
+        existing_action = preflight.get("action", {})
+
+        if (
+            existing_action.get("result") == "success"
+            and not existing_action.get("verified", False)
+        ):
             return {
                 "duplicate": True,
-                "action": existing_attempt,
+                "needs_attention": True,
+                "reason": (
+                    "The existing attempt succeeded but is unverified. "
+                    "Manual reconciliation is required."
+                ),
+                "action": existing_action,
                 "incident": incident,
             }
 
-    # Capture the actual downstream operation result.
+        return {
+            "duplicate": True,
+            "needs_attention": False,
+            "action": existing_action,
+            "incident": incident,
+        }
+
+    if not preflight.get("allowed"):
+        raise RuntimeError(
+            "Backend pre-flight did not allow this recovery attempt."
+        )
+
+    backend_next_attempt = preflight.get("next_attempt_number")
+
+    if backend_next_attempt != attempt_number:
+        raise RuntimeError(
+            "Recovery attempt number changed during pre-flight. "
+            "Refresh recovery attempts before trying again."
+        )
+
+    # Payment services receive a stable payment key, not the attempt key.
+    downstream_key = (
+        build_payment_idempotency_key(incident["order_id"])
+        if failure_type == FailureType.PAYMENT_UNCERTAIN
+        else attempt_key
+    )
+
     operation_result = None
 
     def tracked_operation():
         nonlocal operation_result
-        operation_result = operation(idempotency_key)
+        operation_result = operation(downstream_key)
         return operation_result
 
-    # Verify the actual downstream result.
     def verify_result():
         return bool(verify(operation_result))
 
@@ -62,12 +153,52 @@ def coordinate_recovery(
         action_type=action_type,
         automatic=automatic,
         attempt_number=attempt_number,
-        idempotency_key=idempotency_key,
+        idempotency_key=attempt_key,
+        failure_type=failure_type,
         verify=verify_result,
         max_attempts=max_attempts,
     )
 
-    return api.record_recovery(
-        incident_id,
-        execution.model_dump(mode="json"),
-    )
+    # Recording may fail after the downstream operation has run.
+    # In that case, do not rerun the operation.
+    try:
+        recorded = api.record_recovery(
+            incident_id,
+            execution.model_dump(mode="json"),
+        )
+    except (RecoveryAPIError, httpx.RequestError) as exc:
+        error_code = (
+            exc.code
+            if isinstance(exc, RecoveryAPIError)
+            else "backend_connection_error"
+        )
+
+        return {
+            "duplicate": False,
+            "needs_attention": True,
+            "reason": (
+                "The recovery operation was attempted, but its backend "
+                "record could not be confirmed. Manual reconciliation is "
+                "required; do not rerun the operation."
+            ),
+            "operation_executed": True,
+            "error_code": error_code,
+            "error_message": str(exc),
+            "execution": execution.model_dump(mode="json"),
+            "incident": incident,
+        }
+
+    # A successful but unverified operation requires manual reconciliation.
+    recorded_action = recorded.get("action", {})
+
+    if (
+        recorded_action.get("result") == "success"
+        and not recorded_action.get("verified", False)
+    ):
+        recorded["needs_attention"] = True
+        recorded["reason"] = (
+            "Recovery operation succeeded but is not verified. "
+            "Manual reconciliation is required; do not rerun the operation."
+        )
+
+    return recorded

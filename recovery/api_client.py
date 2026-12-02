@@ -23,7 +23,7 @@ class RecoveryAPIError(Exception):
 
 
 class RecoveryAPIClient:
-    """Client for reading incidents and recording recovery actions."""
+    """Client for reading incidents and managing recovery actions."""
 
     def __init__(self, client: httpx.Client):
         # The caller owns the HTTP client and its lifecycle.
@@ -87,6 +87,19 @@ class RecoveryAPIClient:
         return self._request(
             "GET",
             f"/incidents/{incident_id}/recovery",
+        )
+
+    def check_recovery(
+        self,
+        incident_id: str,
+        payload: dict,
+    ) -> Any:
+        """Check whether a recovery attempt is allowed before execution."""
+
+        return self._request(
+            "POST",
+            f"/incidents/{incident_id}/recovery/check",
+            json_body=payload,
         )
 
     def record_recovery(

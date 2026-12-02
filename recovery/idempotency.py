@@ -9,7 +9,7 @@ def build_idempotency_key(
     action_type: RecoveryAction,
     attempt_number: int,
 ) -> str:
-    """Build a stable key for one recovery attempt."""
+    """Build a unique key for one backend recovery attempt."""
 
     if not order_id:
         raise ValueError("order_id is required")
@@ -18,3 +18,12 @@ def build_idempotency_key(
         raise ValueError("attempt_number must be at least 1")
 
     return f"{order_id}-{action_type.value}-{attempt_number}"
+
+
+def build_payment_idempotency_key(order_id: str) -> str:
+    """Build a stable key for one order's payment across all retries."""
+
+    if not order_id:
+        raise ValueError("order_id is required")
+
+    return f"{order_id}-payment"
