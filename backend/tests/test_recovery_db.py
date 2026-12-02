@@ -72,3 +72,10 @@ def test_actions_without_a_key_are_allowed_many_times():
         add(db, incident_id, 1)
         add(db, incident_id, 2)
         assert len(repository.list_recovery_actions(db, incident_id)) == 2
+
+def test_database_refuses_a_repeated_attempt_number():
+    with SessionLocal() as db:
+        incident_id = make_incident(db)
+        add(db, incident_id, 1)
+        with pytest.raises(IntegrityError):
+            add(db, incident_id, 1)

@@ -46,7 +46,10 @@ class IncidentRow(Base):
 
 class RecoveryActionRow(Base):
     __tablename__ = "recovery_actions"
-    __table_args__ = (UniqueConstraint("incident_id", "idempotency_key"),)
+    __table_args__ = (
+        UniqueConstraint("incident_id", "idempotency_key"),
+        UniqueConstraint("incident_id", "attempt_number"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     incident_id: Mapped[int] = mapped_column(ForeignKey("incidents.id"), index=True)
