@@ -22,6 +22,7 @@ from contracts.models import (
     IncidentCreate,
     OrderEvent,
     RecoveryIn,
+    RecoveryCheckIn,
 )
 
 app = FastAPI(title="OrderFlow Sentinel API", version="0.1.0")
@@ -274,6 +275,31 @@ def list_recovery(incident_id: str):
     find_incident(incident_id)
     return RECOVERY.get(incident_id, [])
 
+@app.post("/incidents/{incident_id}/recovery/check", responses=error_docs(403, 404, 409, 422))
+def check_recovery(incident_id: str, payload: RecoveryCheckIn):
+    """Pre-flight: runs the same rules as recording, but writes nothing."""
+    incident = find_incident(incident_id)
+    actions = RECOVERY.get(incident_id, [])  # .get, never setdefault: no writes
+
+    existing = find_duplicate(actions, payload.idempotency_key)
+    if existing is not None:
+        return {
+            "allowed": False,
+            "duplicate": True,
+            "action": existing,
+            "next_attempt_number": len(actions) + 1,
+        }
+
+    check_recovery_allowed(
+        incident,
+        actions,
+        action_type=payload.action_type,
+        automatic=payload.automatic,
+        attempt_number=payload.attempt_number,
+        idempotency_key=payload.idempotency_key,
+        max_auto_retries=MAX_AUTO_RETRIES,
+    )
+    return {"allowed": True, "duplicate": False, "next_attempt_number": len(actions) + 1}
 
 @app.post("/incidents/{incident_id}/approval", response_model=Incident, responses=error_docs(404, 409, 422))
 def decide_approval(incident_id: str, payload: ApprovalIn):
