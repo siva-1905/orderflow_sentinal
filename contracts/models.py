@@ -111,3 +111,18 @@ class MetricsSummary(BaseModel):
     auto_resolved_percent: Optional[float] = None
     mttr_seconds: Optional[float] = None
     note: str = "Stub: computed from in-memory data"
+
+from typing import Optional
+
+from pydantic import BaseModel, Field
+
+from contracts.enums import RecoveryAction
+
+
+class RecoveryCheckIn(BaseModel):
+    """Asked before running a recovery operation: may I run this?"""
+
+    action_type: RecoveryAction
+    attempt_number: int = Field(..., ge=1)
+    automatic: bool
+    idempotency_key: Optional[str] = None
