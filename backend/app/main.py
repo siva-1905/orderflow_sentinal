@@ -74,7 +74,6 @@ def get_incident(incident_id: str, db: Session = Depends(get_db)):
 def seed(db: Session = Depends(get_db)):
     """Creates sample incidents so teammates can build without real data."""
     repository.clear_incident_data(db)
-    RECOVERY.clear()
     samples = [
         dict(
             order_id="ORD-1025",
@@ -178,13 +177,11 @@ def get_audit(incident_id: str, db: Session = Depends(get_db)):
 # ---------------------------------------------------------------
 # Workflow: recovery and approval
 # ---------------------------------------------------------------
-RECOVERY: Dict[str, List[dict]] = {}
-
 
 @app.post("/incidents/{incident_id}/recovery", responses=error_docs(403, 404, 409, 422))
 def record_recovery(incident_id: str, payload: RecoveryIn, db: Session = Depends(get_db)):
     incident = find_incident(db,incident_id)
-    actions = RECOVERY.setdefault(incident_id, [])
+    actions = repository.list_recovery_actions(db, incident_id)
 
     # Rule 1: the same idempotency key never creates a second action.
     existing = find_duplicate(actions, payload.idempotency_key)
@@ -223,13 +220,7 @@ def record_recovery(incident_id: str, payload: RecoveryIn, db: Session = Depends
     if target != current:
         ensure_transition(current, target)
 
-    record = payload.model_dump(mode="json")
-    record.update(
-        action_id=f"ACT-{incident_id[-4:]}-{payload.attempt_number}",
-        incident_id=incident_id,
-        recorded_at=now().isoformat(),
-    )
-    actions.append(record)
+    record = repository.add_recovery_action(db, incident_id, now(), **payload.model_dump())
 
     updated = update_incident(db, incident, status=target)
     audit(
@@ -246,13 +237,13 @@ def record_recovery(incident_id: str, payload: RecoveryIn, db: Session = Depends
 @app.get("/incidents/{incident_id}/recovery", responses=error_docs(404))
 def list_recovery(incident_id: str, db: Session = Depends(get_db)):
     find_incident(db, incident_id)
-    return RECOVERY.get(incident_id, [])
+    return repository.list_recovery_actions(db, incident_id)
 
 @app.post("/incidents/{incident_id}/recovery/check", responses=error_docs(403, 404, 409, 422))
 def check_recovery(incident_id: str, payload: RecoveryCheckIn, db: Session = Depends(get_db)):
     """Pre-flight: runs the same rules as recording, but writes nothing."""
     incident = find_incident(db, incident_id)
-    actions = RECOVERY.get(incident_id, [])  # .get, never setdefault: no writes
+    actions = repository.list_recovery_actions(db, incident_id) # read only
 
     existing = find_duplicate(actions, payload.idempotency_key)
     if existing is not None:
@@ -358,12 +349,11 @@ def metrics_summary(db: Session = Depends(get_db)):
 
     resolved = [i for i in incidents if i.status == IncidentStatus.RESOLVED]
     escalated = [i for i in incidents if i.status == IncidentStatus.ESCALATED]
-    auto_resolved = [
-        i
-        for i in resolved
-        if RECOVERY.get(i.incident_id)
-        and all(a["automatic"] for a in RECOVERY[i.incident_id])
-    ]
+    auto_resolved = []
+    for i in resolved:
+        acts = repository.list_recovery_actions(db, i.incident_id)
+        if acts and all(a["automatic"] for a in acts):
+            auto_resolved.append(i)
 
     mttr = None
     if resolved:
