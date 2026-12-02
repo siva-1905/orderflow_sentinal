@@ -1,19 +1,18 @@
 
-
 """Coordinate downstream recovery execution and backend recording."""
 
 from typing import Any, Callable, Optional
 
-from contracts.enums import RecoveryAction, RecoveryResult
-from contracts.models import RecoveryIn
+from contracts.enums import RecoveryAction
 from recovery.api_client import RecoveryAPIClient
 from recovery.executor import execute_recovery
+from recovery.idempotency import build_idempotency_key
 
 
 def coordinate_recovery(
     api: RecoveryAPIClient,
     incident_id: str,
-    operation: Callable[[], Any],
+    operation: Callable[[str], Any],
     *,
     action_type: RecoveryAction,
     automatic: bool,
@@ -26,26 +25,37 @@ def coordinate_recovery(
     incident = api.get_incident(incident_id)
     attempts = api.get_recovery_attempts(incident_id)
 
-    # Prevent repeating a downstream operation for an existing attempt.
-    if idempotency_key:
-        for existing_attempt in attempts:
-            if existing_attempt.get("idempotency_key") == idempotency_key:
-                return {
-                    "duplicate": True,
-                    "action": existing_attempt,
-                    "incident": incident,
-                }
-
     # Get the next attempt number from the backend.
     attempt_number = len(attempts) + 1
+
+    # Generate a key once, before any downstream retries.
+    if not idempotency_key:
+        idempotency_key = build_idempotency_key(
+            order_id=incident["order_id"],
+            action_type=action_type,
+            attempt_number=attempt_number,
+        )
+
+    # Avoid repeating an operation for an existing attempt.
+    for existing_attempt in attempts:
+        if existing_attempt.get("idempotency_key") == idempotency_key:
+            return {
+                "duplicate": True,
+                "action": existing_attempt,
+                "incident": incident,
+            }
 
     # Capture the actual downstream operation result.
     operation_result = None
 
     def tracked_operation():
         nonlocal operation_result
-        operation_result = operation()
+        operation_result = operation(idempotency_key)
         return operation_result
+
+    # Verify the actual downstream result.
+    def verify_result():
+        return bool(verify(operation_result))
 
     execution = execute_recovery(
         tracked_operation,
@@ -53,29 +63,11 @@ def coordinate_recovery(
         automatic=automatic,
         attempt_number=attempt_number,
         idempotency_key=idempotency_key,
+        verify=verify_result,
         max_attempts=max_attempts,
-    )
-
-    # Verify the actual operation result, not merely the incident.
-    verified = False
-
-    if execution.result == RecoveryResult.SUCCESS:
-        try:
-            verified = bool(verify(operation_result))
-        except Exception:
-            verified = False
-
-    payload = RecoveryIn(
-        action_type=execution.action_type,
-        attempt_number=attempt_number,
-        automatic=automatic,
-        result=execution.result,
-        verified=verified,
-        idempotency_key=idempotency_key,
-        notes=execution.notes,
     )
 
     return api.record_recovery(
         incident_id,
-        payload.model_dump(mode="json"),
+        execution.model_dump(mode="json"),
     )

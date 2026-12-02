@@ -22,6 +22,7 @@ def execute_recovery(
     attempt_number: int = 1,
     idempotency_key: Optional[str] = None,
     failure_type: Optional[FailureType] = None,
+    verify: Optional[Callable[[], bool]] = None,
     max_attempts: int = 3,
 ) -> RecoveryIn:
     """Execute a recovery operation safely."""
@@ -52,17 +53,7 @@ def execute_recovery(
             wait_seconds=0,
         )
 
-        return RecoveryIn(
-            action_type=action_type,
-            attempt_number=attempt_number,
-            automatic=automatic,
-            result=RecoveryResult.SUCCESS,
-            verified=True,
-            idempotency_key=idempotency_key,
-            notes="Recovery operation completed successfully.",
-        )
-
-    except Exception as exc:
+    except (TimeoutError, ConnectionError) as exc:
         return RecoveryIn(
             action_type=action_type,
             attempt_number=attempt_number,
@@ -72,3 +63,16 @@ def execute_recovery(
             idempotency_key=idempotency_key,
             notes=f"Recovery operation failed: {exc}",
         )
+
+    # Successful execution alone does not prove recovery.
+    verified = verify() if verify else False
+
+    return RecoveryIn(
+        action_type=action_type,
+        attempt_number=attempt_number,
+        automatic=automatic,
+        result=RecoveryResult.SUCCESS,
+        verified=verified,
+        idempotency_key=idempotency_key,
+        notes="Recovery operation completed successfully.",
+    )
