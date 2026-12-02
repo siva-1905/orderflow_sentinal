@@ -265,6 +265,37 @@ def check_recovery(incident_id: str, payload: RecoveryCheckIn, db: Session = Dep
     )
     return {"allowed": True, "duplicate": False, "next_attempt_number": len(actions) + 1}
 
+@app.post(
+    "/incidents/{incident_id}/recovery/{attempt_number}/verify",
+    responses=error_docs(404, 409),
+)
+def verify_recovery(incident_id: str, attempt_number: int, db: Session = Depends(get_db)):
+    incident = find_incident(db, incident_id)
+    actions = repository.list_recovery_actions(db, incident_id)
+    action = next((a for a in actions if a["attempt_number"] == attempt_number), None)
+
+    # Check everything first; change nothing until all checks pass.
+    if action is None:
+        raise ApiError(404, "recovery_attempt_not_found", "recovery attempt not found")
+    if action["result"] != RecoveryResult.SUCCESS.value:
+        raise ApiError(409, "attempt_not_successful", "only a successful attempt can be verified")
+    if action["verified"]:
+        raise ApiError(409, "already_verified", "this attempt is already verified")
+    if incident.status != IncidentStatus.RECOVERING:
+        raise ApiError(409, "incident_not_recovering", "incident is not in the recovering state")
+    ensure_transition(incident.status, IncidentStatus.RESOLVED)
+
+    verified = repository.mark_recovery_verified(db, incident_id, attempt_number)
+    updated = update_incident(db, incident, status=IncidentStatus.RESOLVED)
+    audit(
+        db,
+        incident_id,
+        "operator",
+        "recovery_verified",
+        f"attempt {attempt_number} verified, status -> resolved",
+    )
+    return {"action": verified, "incident": updated}
+
 @app.post("/incidents/{incident_id}/approval", response_model=Incident, responses=error_docs(404, 409, 422))
 def decide_approval(incident_id: str, payload: ApprovalIn, db: Session = Depends(get_db)):
     incident = find_incident(db, incident_id)

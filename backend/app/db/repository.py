@@ -203,3 +203,22 @@ def list_recovery_actions(db: Session, incident_id: str) -> List[dict]:
         .order_by(RecoveryActionRow.attempt_number, RecoveryActionRow.id)
     )
     return [_action_dict(r) for r in rows]
+
+def mark_recovery_verified(
+    db: Session, incident_id: str, attempt_number: int
+) -> Optional[dict]:
+    """Set verified=True on one attempt. Returns the action dict, or None if not found."""
+    number = parse_incident_id(incident_id)
+    if number is None:
+        return None
+    row = db.scalars(
+        select(RecoveryActionRow).where(
+            RecoveryActionRow.incident_id == number,
+            RecoveryActionRow.attempt_number == attempt_number,
+        )
+    ).first()
+    if row is None:
+        return None
+    row.verified = True
+    db.commit()
+    return _action_dict(row)
