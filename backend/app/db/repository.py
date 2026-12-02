@@ -142,3 +142,64 @@ def list_audit(db: Session, incident_id: str) -> List[dict]:
         {"time": r.time.isoformat(), "actor": r.actor, "action": r.action, "detail": r.detail}
         for r in rows
     ]
+
+# ------------------------------------------------------- recovery actions
+def _action_dict(row: RecoveryActionRow) -> dict:
+    """Same shape the old in-memory list held, so existing rules and tests still work."""
+    incident_id = f"INC-{row.incident_id:04d}"
+    return {
+        "action_type": row.action_type,
+        "attempt_number": row.attempt_number,
+        "automatic": row.automatic,
+        "result": row.result,
+        "verified": row.verified,
+        "idempotency_key": row.idempotency_key,
+        "notes": row.notes,
+        "action_id": f"ACT-{incident_id[-4:]}-{row.attempt_number}",
+        "incident_id": incident_id,
+        "recorded_at": row.recorded_at.isoformat(),
+    }
+
+
+def add_recovery_action(
+    db: Session,
+    incident_id: str,
+    recorded_at: datetime,
+    *,
+    action_type,
+    attempt_number: int,
+    automatic: bool,
+    result,
+    verified: bool = False,
+    idempotency_key: Optional[str] = None,
+    notes: Optional[str] = None,
+) -> dict:
+    number = parse_incident_id(incident_id)
+    if number is None:
+        raise ValueError(f"bad incident id '{incident_id}'")
+    row = RecoveryActionRow(
+        incident_id=number,
+        action_type=_plain(action_type),
+        attempt_number=attempt_number,
+        automatic=automatic,
+        result=_plain(result),
+        verified=verified,
+        idempotency_key=idempotency_key,
+        notes=notes,
+        recorded_at=recorded_at,
+    )
+    db.add(row)
+    db.commit()
+    return _action_dict(row)
+
+
+def list_recovery_actions(db: Session, incident_id: str) -> List[dict]:
+    number = parse_incident_id(incident_id)
+    if number is None:
+        return []
+    rows = db.scalars(
+        select(RecoveryActionRow)
+        .where(RecoveryActionRow.incident_id == number)
+        .order_by(RecoveryActionRow.attempt_number, RecoveryActionRow.id)
+    )
+    return [_action_dict(r) for r in rows]
