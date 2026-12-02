@@ -14,7 +14,7 @@ from typing import List
 import httpx
 
 from contracts.models import OrderEvent
-from detection.detector import detect_failures
+from detection.detector import detect_all
 
 DEFAULT_FILE = Path(__file__).parent / "sample_events.json"
 
@@ -32,7 +32,7 @@ def main() -> None:
     args = parser.parse_args()
 
     events = load_events(args.file)
-    incidents = detect_failures(events)
+    incidents = detect_all(events)
     print(f"Read {len(events)} events, detected {len(incidents)} incidents.\n")
 
     if args.dry_run:
