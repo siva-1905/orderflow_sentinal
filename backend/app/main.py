@@ -14,6 +14,7 @@ from contracts.enums import (
     Service,
 )
 from backend.app.services.lifecycle import ensure_transition
+from backend.app.services.recovery_rules import check_recovery_allowed, find_duplicate
 from contracts.models import (
     ApprovalIn,
     DiagnosisIn,
@@ -21,6 +22,7 @@ from contracts.models import (
     IncidentCreate,
     OrderEvent,
     RecoveryIn,
+    RecoveryCheckIn,
 )
 
 app = FastAPI(title="OrderFlow Sentinel API", version="0.1.0")
@@ -213,59 +215,20 @@ def record_recovery(incident_id: str, payload: RecoveryIn):
     actions = RECOVERY.setdefault(incident_id, [])
 
     # Rule 1: the same idempotency key never creates a second action.
-    if payload.idempotency_key:
-        for existing in actions:
-            if existing.get("idempotency_key") == payload.idempotency_key:
-                return {"duplicate": True, "action": existing, "incident": incident}
+    existing = find_duplicate(actions, payload.idempotency_key)
+    if existing is not None:
+        return {"duplicate": True, "action": existing, "incident": incident}
 
-    # Rule 2: recovery only on a diagnosed or recovering incident.
-    if incident.status not in (IncidentStatus.DIAGNOSED, IncidentStatus.RECOVERING):
-        raise ApiError(
-            409,
-            "recovery_not_allowed",
-            f"cannot record recovery while incident is '{incident.status.value}'",
-        )
-
-    # Rule 3: automatic actions need low risk; uncertain payments are never retried.
-    if payload.automatic:
-        if incident.risk_level != RiskLevel.LOW:
-            raise ApiError(
-                403,
-                "auto_recovery_not_allowed",
-                "automatic recovery is only allowed for low-risk incidents",
-            )
-        if incident.failure_type == FailureType.PAYMENT_UNCERTAIN:
-            raise ApiError(
-                403,
-                "auto_recovery_not_allowed",
-                "uncertain payments are never retried automatically",
-            )
-
-    # Rule 3b: a retry of an uncertain payment must carry an idempotency key.
-    if (
-        incident.failure_type == FailureType.PAYMENT_UNCERTAIN
-        and payload.action_type in (RecoveryAction.RETRY, RecoveryAction.RESUBMIT)
-        and not payload.idempotency_key
-    ):
-        raise ApiError(
-            422,
-            "idempotency_key_required",
-            "retrying an uncertain payment requires an idempotency key",
-        )
-    # Rule 4: attempts are numbered in order, with no gaps.
-    expected = len(actions) + 1
-    if payload.attempt_number != expected:
-        raise ApiError(
-            409,
-            "attempt_out_of_sequence",
-            f"expected attempt {expected}, got {payload.attempt_number}",
-        )
-
-    # Rule 5: automatic retries are capped.
-    auto_attempts = sum(1 for a in actions if a["automatic"]) + (1 if payload.automatic else 0)
-    if payload.automatic and auto_attempts > MAX_AUTO_RETRIES:
-        raise ApiError(409, "retry_limit_exceeded", "automatic retry limit reached")
-
+    # Rules 2-5 live in one shared function, also used by /recovery/check.
+    auto_attempts = check_recovery_allowed(
+        incident,
+        actions,
+        action_type=payload.action_type,
+        automatic=payload.automatic,
+        attempt_number=payload.attempt_number,
+        idempotency_key=payload.idempotency_key,
+        max_auto_retries=MAX_AUTO_RETRIES,
+    )
     # Decide the next status.
     current = incident.status
     if current == IncidentStatus.DIAGNOSED:
@@ -312,6 +275,31 @@ def list_recovery(incident_id: str):
     find_incident(incident_id)
     return RECOVERY.get(incident_id, [])
 
+@app.post("/incidents/{incident_id}/recovery/check", responses=error_docs(403, 404, 409, 422))
+def check_recovery(incident_id: str, payload: RecoveryCheckIn):
+    """Pre-flight: runs the same rules as recording, but writes nothing."""
+    incident = find_incident(incident_id)
+    actions = RECOVERY.get(incident_id, [])  # .get, never setdefault: no writes
+
+    existing = find_duplicate(actions, payload.idempotency_key)
+    if existing is not None:
+        return {
+            "allowed": False,
+            "duplicate": True,
+            "action": existing,
+            "next_attempt_number": len(actions) + 1,
+        }
+
+    check_recovery_allowed(
+        incident,
+        actions,
+        action_type=payload.action_type,
+        automatic=payload.automatic,
+        attempt_number=payload.attempt_number,
+        idempotency_key=payload.idempotency_key,
+        max_auto_retries=MAX_AUTO_RETRIES,
+    )
+    return {"allowed": True, "duplicate": False, "next_attempt_number": len(actions) + 1}
 
 @app.post("/incidents/{incident_id}/approval", response_model=Incident, responses=error_docs(404, 409, 422))
 def decide_approval(incident_id: str, payload: ApprovalIn):
