@@ -1,11 +1,12 @@
 from enum import Enum
 from typing import List, Optional, Tuple
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.app.db.models import EventRow
+from contracts.models import OrderEvent
 
 EVENT_COLUMNS = {column.name for column in EventRow.__table__.columns}
 
@@ -30,8 +31,26 @@ def add_event(db: Session, event) -> Tuple[EventRow, bool]:
     return row, True
 
 
-def list_events(db: Session, order_id: Optional[str] = None) -> List[EventRow]:
+def list_events(
+    db: Session,
+    order_id: Optional[str] = None,
+    service=None,
+    limit: Optional[int] = None,
+) -> List[EventRow]:
     query = select(EventRow).order_by(EventRow.timestamp, EventRow.event_id)
     if order_id:
         query = query.where(EventRow.order_id == order_id)
+    if service:
+        query = query.where(EventRow.service == _plain(service))
+    if limit:
+        query = query.limit(limit)
     return list(db.scalars(query))
+
+
+def count_events(db: Session) -> int:
+    return db.scalar(select(func.count()).select_from(EventRow)) or 0
+
+
+def event_from_row(row: EventRow) -> OrderEvent:
+    """Turn a stored row back into the API model, so response shapes never change."""
+    return OrderEvent.model_validate(row, from_attributes=True)

@@ -1,10 +1,14 @@
 ﻿from datetime import datetime, timezone
 from typing import Dict, List, Optional
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
+from sqlalchemy.orm import Session
 
 from backend.app.errors import ApiError, error_docs, register_error_handlers
 from contracts.enums import RecoveryAction, RecoveryResult
+
+from backend.app.db import repository
+from backend.app.db.database import get_db, init_db
 
 from contracts.enums import (
     FailureCategory,
@@ -25,15 +29,13 @@ from contracts.models import (
 
 app = FastAPI(title="OrderFlow Sentinel API", version="0.1.0")
 register_error_handlers(app)
+init_db()
 
 # In-memory storage for the stub. Phase 2 replaces this with SQLite.
-EVENTS: Dict[str, OrderEvent] = {}
 INCIDENTS: Dict[str, Incident] = {}
-
 
 def now() -> datetime:
     return datetime.now(timezone.utc)
-
 
 def next_incident_id() -> str:
     return f"INC-{len(INCIDENTS) + 1:04d}"
@@ -48,8 +50,8 @@ def health():
 
 
 @app.post("/events", status_code=201, responses=error_docs(422))
-def ingest_event(event: OrderEvent):
-    EVENTS[event.event_id] = event
+def ingest_event(event: OrderEvent, db: Session = Depends(get_db)):
+    repository.add_event(db, event)
     return {"stored": event.event_id}
 
 
@@ -130,8 +132,6 @@ def seed():
         )
         INCIDENTS[incident.incident_id] = incident
     return {"seeded": len(INCIDENTS)}
-
-
 
 
 # ---------------------------------------------------------------
@@ -356,26 +356,21 @@ def list_events(
     order_id: Optional[str] = Query(None, pattern=r"^ORD-\d+$"),
     service: Optional[Service] = None,
     limit: int = Query(100, ge=1, le=1000),
+    db: Session = Depends(get_db),
 ):
-    items = list(EVENTS.values())
-    if order_id:
-        items = [e for e in items if e.order_id == order_id]
-    if service:
-        items = [e for e in items if e.service == service]
-    items.sort(key=lambda e: e.timestamp)
-    return items[:limit]
-
+    rows = repository.list_events(db, order_id=order_id, service=service, limit=limit)
+    return [repository.event_from_row(r) for r in rows]
 
 @app.get(
     "/orders/{order_id}/timeline",
     response_model=OrderTimeline,
     responses=error_docs(404, 422),
 )
-def order_timeline(order_id: str = Path(..., pattern=r"^ORD-\d+$")):
-    events = sorted(
-        (e for e in EVENTS.values() if e.order_id == order_id),
-        key=lambda e: e.timestamp,
-    )
+def order_timeline(order_id: str = Path(..., pattern=r"^ORD-\d+$"), db: Session = Depends(get_db)):
+    events = [
+        repository.event_from_row(r)
+        for r in repository.list_events(db, order_id=order_id)
+    ]
     incident_ids = [i.incident_id for i in INCIDENTS.values() if i.order_id == order_id]
     if not events and not incident_ids:
         raise ApiError(404, "order_not_found", "no events or incidents for this order")
@@ -391,7 +386,7 @@ def order_timeline(order_id: str = Path(..., pattern=r"^ORD-\d+$")):
 
 
 @app.get("/metrics/summary", response_model=MetricsSummary)
-def metrics_summary():
+def metrics_summary(db: Session = Depends(get_db)):
     incidents = list(INCIDENTS.values())
     by_status: Dict[str, int] = {}
     by_type: Dict[str, int] = {}
@@ -415,7 +410,7 @@ def metrics_summary():
     percent = round(100 * len(auto_resolved) / len(incidents), 1) if incidents else None
 
     return MetricsSummary(
-        total_events=len(EVENTS),
+        total_events=repository.count_events(db),
         total_incidents=len(incidents),
         incidents_by_status=by_status,
         incidents_by_failure_type=by_type,
