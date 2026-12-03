@@ -112,3 +112,19 @@ class RecoveryAPIClient:
             f"/incidents/{incident_id}/recovery",
             json_body=payload,
         )
+
+
+    def verify_recovery(
+        self,
+        incident_id: str,
+        attempt_number: int,
+    ) -> Any:
+        """Verify an existing successful recovery attempt."""
+
+        if attempt_number < 1:
+            raise ValueError("attempt_number must be at least 1")
+
+        return self._request(
+            "POST",
+            f"/incidents/{incident_id}/recovery/{attempt_number}/verify",
+        )

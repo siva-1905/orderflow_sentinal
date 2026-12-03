@@ -1,11 +1,17 @@
 
 """Coordinate downstream recovery execution and backend recording."""
 
-from typing import Any, Callable, Optional
-
 import httpx
 
-from contracts.enums import FailureType, RecoveryAction, RiskLevel
+from typing import Any, Callable, Optional
+
+from contracts.enums import (
+    FailureType,
+    RecoveryAction,
+    RecoveryResult,
+    RiskLevel,
+)
+from contracts.models import RecoveryIn
 from recovery.api_client import RecoveryAPIClient, RecoveryAPIError
 from recovery.executor import execute_recovery
 from recovery.idempotency import (
@@ -202,3 +208,39 @@ def coordinate_recovery(
         )
 
     return recorded
+
+
+def verify_recovery_attempt(
+    api: RecoveryAPIClient,
+    incident_id: str,
+    attempt_number: int,
+) -> dict:
+    """Verify an existing successful, unverified recovery attempt.
+
+    If already verified, incident and action are None; callers must check
+    already_verified before accessing result["incident"]["status"].
+    """
+
+    if not incident_id:
+        raise ValueError("incident_id is required")
+
+    if attempt_number < 1:
+        raise ValueError("attempt_number must be at least 1")
+
+    try:
+        return api.verify_recovery(incident_id, attempt_number)
+
+    except RecoveryAPIError as exc:
+        if (
+            exc.status_code == 409
+            and exc.code == "already_verified"
+        ):
+            return {
+                "already_verified": True,
+                "action": None,
+                "incident": None,
+            }
+
+        # 404 and other 409 responses are final.
+        # Do not retry verification for these errors.
+        raise

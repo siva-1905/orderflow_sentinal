@@ -1,4 +1,3 @@
-
 import pytest
 from fastapi.testclient import TestClient
 
@@ -69,6 +68,64 @@ def test_record_recovery_and_read_attempt(api):
 
     assert len(attempts) == 1
     assert attempts[0]["attempt_number"] == 1
+
+
+def test_verify_recovery_calls_correct_endpoint(api, monkeypatch):
+    captured = {}
+
+    def mock_request(method, path, **kwargs):
+        captured["method"] = method
+        captured["path"] = path
+        captured["kwargs"] = kwargs
+        return {"verified": True, "incident": {"status": "resolved"}}
+
+    monkeypatch.setattr(api, "_request", mock_request)
+
+    result = api.verify_recovery("INC-0001", 1)
+
+    assert result["verified"] is True
+    assert captured["method"] == "POST"
+    assert captured["path"] == "/incidents/INC-0001/recovery/1/verify"
+    assert captured["kwargs"] == {}
+
+
+def test_verify_recovery_rejects_invalid_attempt_number(api):
+    with pytest.raises(ValueError):
+        api.verify_recovery("INC-0001", 0)
+
+
+def test_verify_recovery_preserves_backend_404_error(api, monkeypatch):
+    def mock_request(method, path, **kwargs):
+        raise RecoveryAPIError(
+            status_code=404,
+            code="recovery_attempt_not_found",
+            message="Recovery attempt not found",
+        )
+
+    monkeypatch.setattr(api, "_request", mock_request)
+
+    with pytest.raises(RecoveryAPIError) as error:
+        api.verify_recovery("INC-0001", 1)
+
+    assert error.value.status_code == 404
+    assert error.value.code == "recovery_attempt_not_found"
+
+
+def test_verify_recovery_preserves_backend_409_error(api, monkeypatch):
+    def mock_request(method, path, **kwargs):
+        raise RecoveryAPIError(
+            status_code=409,
+            code="recovery_not_allowed",
+            message="Recovery attempt cannot be verified",
+        )
+
+    monkeypatch.setattr(api, "_request", mock_request)
+
+    with pytest.raises(RecoveryAPIError) as error:
+        api.verify_recovery("INC-0001", 1)
+
+    assert error.value.status_code == 409
+    assert error.value.code == "recovery_not_allowed"
 
 
 def test_check_recovery_allows_valid_attempt(api):
