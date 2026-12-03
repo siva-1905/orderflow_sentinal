@@ -1,5 +1,4 @@
 
-
 """Coordinate downstream recovery execution and backend recording."""
 
 from typing import Any, Callable, Optional
@@ -86,7 +85,11 @@ def verify_recovery_attempt(
     incident_id: str,
     attempt_number: int,
 ) -> dict:
-    """Verify an existing successful, unverified recovery attempt."""
+    """Verify an existing successful, unverified recovery attempt.
+
+    If already verified, incident and action are None; callers must check
+    already_verified before accessing result["incident"]["status"].
+    """
 
     if not incident_id:
         raise ValueError("incident_id is required")
