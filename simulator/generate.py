@@ -9,7 +9,7 @@ SERVICES = ["crm", "oms", "inventory", "payment", "provisioning"]
 OUT = Path(__file__).parent / "sample_output"
 
 
-def build(rounds, seed):
+def build(rounds, seed, noisy=False, shuffle=False):
     rng = random.Random(seed)
     events, labels = [], []
     clock = datetime(2026, 12, 1, 12, 0, 0, tzinfo=timezone.utc)
@@ -27,13 +27,13 @@ def build(rounds, seed):
             "timestamp": at.strftime("%Y-%m-%dT%H:%M:%SZ"),
         })
 
-    def good(order, count, at):
+    def good(order, count, at, top=400):
         for i, service in enumerate(SERVICES[:count]):
-            latency = rng.randint(100, 400)
+            latency = rng.randint(100, top)
             add(order, service, 200, latency, 0, None, at + timedelta(seconds=i + 1))
 
     def healthy(order, at):
-        good(order, 5, at)
+        good(order, 5, at, top=4500 if noisy else 400)
 
     def provisioning_504(order, at):
         good(order, 4, at)
@@ -78,6 +78,8 @@ def build(rounds, seed):
                 "expected_failing_service": service,
             })
             clock += timedelta(minutes=1)
+    if shuffle:
+        rng.shuffle(events)
     return events, labels
 
 
