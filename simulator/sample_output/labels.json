@@ -1,0 +1,44 @@
+[
+ {
+  "order_id": "ORD-2001",
+  "scenario": "healthy",
+  "expected_failure_type": null,
+  "expected_failing_service": null
+ },
+ {
+  "order_id": "ORD-2002",
+  "scenario": "provisioning_504",
+  "expected_failure_type": "gateway_timeout",
+  "expected_failing_service": "provisioning"
+ },
+ {
+  "order_id": "ORD-2003",
+  "scenario": "payment_uncertain",
+  "expected_failure_type": "payment_uncertain",
+  "expected_failing_service": "payment"
+ },
+ {
+  "order_id": "ORD-2004",
+  "scenario": "validation_reject",
+  "expected_failure_type": "validation_reject",
+  "expected_failing_service": "oms"
+ },
+ {
+  "order_id": "ORD-2005",
+  "scenario": "request_timeout",
+  "expected_failure_type": "request_timeout",
+  "expected_failing_service": "inventory"
+ },
+ {
+  "order_id": "ORD-2006",
+  "scenario": "server_error",
+  "expected_failure_type": "server_error",
+  "expected_failing_service": "provisioning"
+ },
+ {
+  "order_id": "ORD-2007",
+  "scenario": "sla_delay",
+  "expected_failure_type": "sla_delay",
+  "expected_failing_service": "payment"
+ }
+]
