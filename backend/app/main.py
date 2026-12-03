@@ -1,7 +1,7 @@
 ﻿from datetime import datetime, timezone
 from typing import Dict, List, Optional
-
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Path, Query
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 
 from backend.app.errors import ApiError, error_docs, register_error_handlers
@@ -30,6 +30,13 @@ from contracts.models import (
 )
 
 app = FastAPI(title="OrderFlow Sentinel API", version="0.1.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 register_error_handlers(app)
 init_db()
 

@@ -1,97 +1,158 @@
 
-import { useState } from "react";
-import { RefreshCw, CheckCircle, XCircle, Clock, Search } from "lucide-react";
+import { useState, useEffect } from "react";
+import { CheckCircle, XCircle, Search } from "lucide-react";
 
-const recoveryData = [
-  {
-    action_id: "ACT-0001-1",
-    incident_id: "INC-0001",
-    order_id: "ORD-1025",
-    action_type: "retry",
-    attempt_number: 1,
-    automatic: true,
-    result: "success",
-    verified: true,
-    idempotency_key: "ret-ORD-1025-001",
-    notes: "Provisioning confirmed active",
-    recorded_at: "2026-11-30T10:01:10Z",
-  },
-  {
-    action_id: "ACT-0002-1",
-    incident_id: "INC-0002",
-    order_id: "ORD-1024",
-    action_type: "retry",
-    attempt_number: 1,
-    automatic: true,
-    result: "failed",
-    verified: false,
-    idempotency_key: "ret-ORD-1024-001",
-    notes: "Server error continued after retry",
-    recorded_at: "2026-11-30T10:05:10Z",
-  },
-  {
-    action_id: "ACT-0003-1",
-    incident_id: "INC-0003",
-    order_id: "ORD-1023",
-    action_type: "escalate",
-    attempt_number: 1,
-    automatic: false,
-    result: "failed",
-    verified: false,
-    idempotency_key: "esc-ORD-1023-001",
-    notes: "Rate limit requires operator attention",
-    recorded_at: "2026-11-30T10:08:10Z",
-  },
-  {
-    action_id: "ACT-0004-1",
-    incident_id: "INC-0004",
-    order_id: "ORD-1022",
-    action_type: "fallback_route",
-    attempt_number: 1,
-    automatic: true,
-    result: "success",
-    verified: true,
-    idempotency_key: "fb-ORD-1022-001",
-    notes: "Fallback route completed successfully",
-    recorded_at: "2026-11-30T10:12:10Z",
-  },
-];
+const API = "http://127.0.0.1:8000";
 
 function Recovery() {
+  const [incidents, setIncidents] = useState([]);
+  const [actions, setActions] = useState([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedAction, setSelectedAction] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [approvingId, setApprovingId] = useState("");
+  const [message, setMessage] = useState("");
+  const [recoveryIncident, setRecoveryIncident] = useState("INC-0001");
+  const [recoveryResult, setRecoveryResult] = useState("failed");
+  const [recoveryNotes, setRecoveryNotes] = useState("");
 
-  const filteredActions = recoveryData.filter((action) =>
-    `${action.action_id} ${action.incident_id} ${action.order_id} ${action.action_type} ${action.result}`
+  async function loadRecovery() {
+    try {
+      setLoading(true);
+      setError("");
+
+      const response = await fetch(`${API}/incidents`);
+      if (!response.ok) throw new Error("Could not load incidents");
+
+      const data = await response.json();
+      const list = Array.isArray(data) ? data : data.value ?? [];
+      setIncidents(list);
+
+      const results = await Promise.all(
+        list.map(async (incident) => {
+          const res = await fetch(
+            `${API}/incidents/${incident.incident_id}/recovery`
+          );
+          if (!res.ok) throw new Error("Could not load recovery records");
+          return res.json();
+        })
+      );
+
+      setActions(results.flat());
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadRecovery();
+  }, []);
+
+  async function approveIncident(incidentId) {
+    try {
+      setApprovingId(incidentId);
+      setMessage("");
+
+      const response = await fetch(
+        `${API}/incidents/${incidentId}/approval`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            decision: "approve",
+            operator: "admin",
+            notes: "Approved for controlled recovery"
+          })
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.detail || "Approval failed");
+      }
+
+      setMessage(`${incidentId} approved successfully.`);
+      await loadRecovery();
+    } catch (err) {
+      setMessage(`Error: ${err.message}`);
+    } finally {
+      setApprovingId("");
+    }
+  }
+
+async function recordRecovery() {
+  try {
+    setMessage("Recording recovery attempt...");
+
+    const response = await fetch(
+      `${API}/incidents/${recoveryIncident}/recovery`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          action_type: "retry",
+          attempt_number: 1,
+          automatic: false,
+          result: recoveryResult,
+          verified: false,
+          notes: recoveryNotes || "Manual recovery attempt"
+        })
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.detail || "Recovery failed");
+    }
+
+    setMessage("Recovery attempt recorded successfully!");
+    await loadRecovery();
+  } catch (err) {
+    setMessage(`Error: ${err.message}`);
+  }
+}  
+ const waitingIncidents = incidents.filter(
+    incident => incident.status === "awaiting_approval"
+  );
+
+  const filteredActions = actions.filter(action =>
+    `${action.action_id} ${action.incident_id} ${action.action_type} ${action.result}`
       .toLowerCase()
       .includes(searchTerm.toLowerCase())
   );
 
-  const successful = recoveryData.filter(
-    (action) => action.result === "success"
-  ).length;
+  const successful = actions.filter(a => a.result === "success").length;
+  const failed = actions.filter(a => a.result === "failed").length;
+  const verified = actions.filter(a => a.verified).length;
 
-  const failed = recoveryData.filter(
-    (action) => action.result === "failed"
-  ).length;
-
-  const verified = recoveryData.filter(
-    (action) => action.verified
-  ).length;
+  const getOrder = id =>
+    incidents.find(i => i.incident_id === id)?.order_id || "Unknown";
 
   return (
     <div className="page-container">
       <div className="page-header">
         <div>
           <h1>Recovery Management</h1>
-          <p>Monitor recovery attempts and their verification results.</p>
+          <p>Monitor recovery attempts and approve incidents.</p>
         </div>
+        <button className="view-button" onClick={loadRecovery}>
+          Refresh
+        </button>
       </div>
 
       <div className="stats-grid">
         <div className="stat-card">
           <p>Total Actions</p>
-          <h2>{recoveryData.length}</h2>
+          <h2>{actions.length}</h2>
         </div>
         <div className="stat-card">
           <p>Successful</p>
@@ -110,90 +171,176 @@ function Recovery() {
       <div className="table-card">
         <div className="table-header">
           <div>
-            <h2>Recovery Attempts</h2>
-            <p>Sample recovery action records</p>
+            <h2>Incidents Waiting for Approval</h2>
+            <p>Approve an incident before starting recovery.</p>
           </div>
+        </div>
 
+        {message && <p>{message}</p>}
+
+        {waitingIncidents.length === 0 ? (
+          <p>No incidents are waiting for approval.</p>
+        ) : (
+          <div className="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>Incident ID</th>
+                  <th>Order ID</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {waitingIncidents.map(incident => (
+                  <tr key={incident.incident_id}>
+                    <td>{incident.incident_id}</td>
+                    <td>{incident.order_id}</td>
+                    <td>{incident.status}</td>
+                    <td>
+                      <button
+                        className="view-button"
+                        disabled={approvingId === incident.incident_id}
+                        onClick={() => approveIncident(incident.incident_id)}
+                      >
+                        {approvingId === incident.incident_id
+                          ? "Approving..."
+                          : "Approve"}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <div className="table-card">
+        <div className="table-header">
+          <div>
+            
+<div className="table-card">
+  <h2>Record Recovery Attempt</h2>
+  <p>Select the approved incident and record the attempt.</p>
+
+  <label>Incident</label>
+  <select
+    value={recoveryIncident}
+    onChange={e => setRecoveryIncident(e.target.value)}
+  >
+    {incidents
+      .filter(i => i.status === "recovering")
+      .map(i => (
+        <option key={i.incident_id} value={i.incident_id}>
+          {i.incident_id} - {i.order_id}
+        </option>
+      ))}
+  </select>
+
+  <label>Recovery Result</label>
+  <select
+    value={recoveryResult}
+    onChange={e => setRecoveryResult(e.target.value)}
+  >
+    <option value="failed">Failed</option>
+    <option value="success">Success</option>
+  </select>
+
+  <label>Notes</label>
+  <input
+    value={recoveryNotes}
+    onChange={e => setRecoveryNotes(e.target.value)}
+    placeholder="Enter recovery notes"
+  />
+
+  <button
+    className="view-button"
+    onClick={recordRecovery}
+    disabled={!incidents.some(
+      i => i.incident_id === recoveryIncident && i.status === "recovering"
+    )}
+  >
+    Record Recovery
+  </button>
+</div>
+
+            <h2>Recovery Attempts</h2>
+            <p>Records retrieved from your backend API.</p>
+          </div>
           <div className="search-box">
             <Search size={18} />
             <input
-              type="text"
               placeholder="Search recovery actions..."
               value={searchTerm}
-              onChange={(event) => setSearchTerm(event.target.value)}
+              onChange={e => setSearchTerm(e.target.value)}
             />
           </div>
         </div>
 
-        <div className="table-responsive">
-          <table>
-            <thead>
-              <tr>
-                <th>Action ID</th>
-                <th>Order ID</th>
-                <th>Action Type</th>
-                <th>Attempt</th>
-                <th>Result</th>
-                <th>Verified</th>
-                <th>Details</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {filteredActions.map((action) => (
-                <tr key={action.action_id}>
-                  <td>{action.action_id}</td>
-                  <td>{action.order_id}</td>
-                  <td>{action.action_type}</td>
-                  <td>{action.attempt_number}</td>
-                  <td>
-                    <span
-                      className={`status-badge ${
-                        action.result === "success"
-                          ? "success"
-                          : "failed"
-                      }`}
-                    >
-                      {action.result}
-                    </span>
-                  </td>
-                  <td>
-                    {action.verified ? (
-                      <CheckCircle size={18} color="green" />
-                    ) : (
-                      <XCircle size={18} color="red" />
-                    )}
-                  </td>
-                  <td>
-                    <button
-                      className="view-button"
-                      onClick={() => setSelectedAction(action)}
-                    >
-                      View
-                    </button>
-                  </td>
-                </tr>
-              ))}
-
-              {filteredActions.length === 0 && (
+        {loading ? (
+          <p>Loading recovery records...</p>
+        ) : error ? (
+          <p style={{ color: "red" }}>{error}</p>
+        ) : (
+          <div className="table-responsive">
+            <table>
+              <thead>
                 <tr>
-                  <td colSpan="7">No recovery actions found.</td>
+                  <th>Action ID</th>
+                  <th>Incident ID</th>
+                  <th>Order ID</th>
+                  <th>Action Type</th>
+                  <th>Attempt</th>
+                  <th>Result</th>
+                  <th>Verified</th>
+                  <th>Details</th>
                 </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {filteredActions.map(action => (
+                  <tr key={action.action_id}>
+                    <td>{action.action_id}</td>
+                    <td>{action.incident_id}</td>
+                    <td>{getOrder(action.incident_id)}</td>
+                    <td>{action.action_type}</td>
+                    <td>{action.attempt_number}</td>
+                    <td>
+                      <span className={`status-badge ${
+                        action.result === "success" ? "success" : "failed"
+                      }`}>
+                        {action.result}
+                      </span>
+                    </td>
+                    <td>
+                      {action.verified
+                        ? <CheckCircle size={18} color="green" />
+                        : <XCircle size={18} color="red" />}
+                    </td>
+                    <td>
+                      <button
+                        className="view-button"
+                        onClick={() => setSelectedAction(action)}
+                      >
+                        View
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {filteredActions.length === 0 && (
+                  <tr>
+                    <td colSpan="8">No recovery actions found.</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {selectedAction && (
-        <div
-          className="modal-overlay"
-          onClick={() => setSelectedAction(null)}
-        >
-          <div
-            className="modal-content"
-            onClick={(event) => event.stopPropagation()}
-          >
+        <div className="modal-overlay" onClick={() => setSelectedAction(null)}>
+          <div className="modal-content" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
               <div>
                 <h2>Recovery Details</h2>
@@ -206,17 +353,16 @@ function Recovery() {
                 ×
               </button>
             </div>
-
             <div className="modal-details">
-              <p><strong>Incident ID:</strong> {selectedAction.incident_id}</p>
-              <p><strong>Order ID:</strong> {selectedAction.order_id}</p>
-              <p><strong>Action Type:</strong> {selectedAction.action_type}</p>
-              <p><strong>Attempt Number:</strong> {selectedAction.attempt_number}</p>
+              <p><strong>Incident:</strong> {selectedAction.incident_id}</p>
+              <p><strong>Order:</strong> {getOrder(selectedAction.incident_id)}</p>
+              <p><strong>Action:</strong> {selectedAction.action_type}</p>
+              <p><strong>Attempt:</strong> {selectedAction.attempt_number}</p>
               <p><strong>Automatic:</strong> {String(selectedAction.automatic)}</p>
               <p><strong>Result:</strong> {selectedAction.result}</p>
               <p><strong>Verified:</strong> {String(selectedAction.verified)}</p>
-              <p><strong>Idempotency Key:</strong> {selectedAction.idempotency_key}</p>
-              <p><strong>Notes:</strong> {selectedAction.notes}</p>
+              <p><strong>Idempotency Key:</strong> {selectedAction.idempotency_key || "N/A"}</p>
+              <p><strong>Notes:</strong> {selectedAction.notes || "N/A"}</p>
               <p><strong>Recorded At:</strong> {selectedAction.recorded_at}</p>
             </div>
           </div>
