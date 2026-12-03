@@ -73,6 +73,27 @@ def _request_json(
         ) from error
 
 
+def fetch_incidents(
+    backend_url: str = DEFAULT_BACKEND_URL,
+) -> list[Incident]:
+    """Fetch all incidents stored in the backend."""
+
+    url = f"{backend_url.rstrip('/')}/incidents"
+
+    response = _request_json(url)
+
+    if not isinstance(response, list):
+        raise BackendIntegrationError(
+            "Backend returned an unexpected response "
+            "while fetching incidents."
+        )
+
+    return [
+        Incident.model_validate(item)
+        for item in response
+    ]
+
+
 def fetch_incident(
     incident_id: str,
     backend_url: str = DEFAULT_BACKEND_URL,
