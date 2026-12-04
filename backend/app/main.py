@@ -127,8 +127,8 @@ MAX_AUTO_RETRIES = 3
 
 NEXT_STATUS_BY_RISK = {
     RiskLevel.LOW: IncidentStatus.DIAGNOSED,
-    RiskLevel.MEDIUM: IncidentStatus.AWAITING_APPROVAL,
-    RiskLevel.HIGH: IncidentStatus.ESCALATED,
+    RiskLevel.MEDIUM: IncidentStatus.DIAGNOSED,
+    RiskLevel.HIGH: IncidentStatus.AWAITING_APPROVAL,
 }
 
 

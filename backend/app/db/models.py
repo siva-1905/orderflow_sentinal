@@ -72,3 +72,18 @@ class AuditRow(Base):
     actor: Mapped[str] = mapped_column(String)
     action: Mapped[str] = mapped_column(String)
     detail: Mapped[str] = mapped_column(Text, default="")
+
+class ResolutionRow(Base):
+    """What a human did the first time a high-risk failure happened, reused afterwards."""
+
+    __tablename__ = "resolutions"
+    __table_args__ = (UniqueConstraint("failure_type", "failing_service"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    failure_type: Mapped[str] = mapped_column(String, index=True)
+    failing_service: Mapped[str] = mapped_column(String)
+    action_type: Mapped[str] = mapped_column(String)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    source_incident_id: Mapped[int] = mapped_column(Integer)
+    times_used: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime)

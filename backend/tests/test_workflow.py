@@ -40,16 +40,16 @@ def test_low_risk_diagnosis_moves_to_diagnosed():
     assert "no response within 30s" in body["evidence"]
 
 
-def test_medium_risk_needs_approval():
+def test_medium_risk_is_diagnosed_automatically():
     incident_id = new_incident()
     body = client.post(f"/incidents/{incident_id}/diagnosis", json=diagnosis("medium")).json()
-    assert body["status"] == "awaiting_approval"
+    assert body["status"] == "diagnosed"
 
 
-def test_high_risk_is_escalated():
+def test_high_risk_first_time_awaits_approval():
     incident_id = new_incident()
     body = client.post(f"/incidents/{incident_id}/diagnosis", json=diagnosis("high")).json()
-    assert body["status"] == "escalated"
+    assert body["status"] == "awaiting_approval"
 
 
 def test_cannot_diagnose_twice():

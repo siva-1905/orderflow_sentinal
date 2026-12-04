@@ -73,9 +73,16 @@ def test_unverified_success_does_not_resolve():
     assert body["incident"]["status"] == "recovering"
 
 
-def test_auto_recovery_refused_after_approval_of_medium_risk():
+def test_medium_risk_can_be_recovered_automatically():
     incident_id = make_incident()
     diagnose(incident_id, "medium")
+    allowed = post_recovery(incident_id, 1, automatic=True)
+    assert allowed.status_code == 200
+
+
+def test_high_risk_after_human_approval_is_not_automatic():
+    incident_id = make_incident()
+    diagnose(incident_id, "high")
     assert decide(incident_id, "approve").json()["status"] == "recovering"
     refused = post_recovery(incident_id, 1, automatic=True)
     assert refused.status_code == 403
@@ -124,13 +131,13 @@ def test_same_idempotency_key_creates_one_action():
 
 def test_approval_moves_to_recovering():
     incident_id = make_incident()
-    diagnose(incident_id, "medium")
+    diagnose(incident_id, "high")
     assert decide(incident_id, "approve").json()["status"] == "recovering"
 
 
 def test_rejection_escalates():
     incident_id = make_incident()
-    diagnose(incident_id, "medium")
+    diagnose(incident_id, "high")
     assert decide(incident_id, "reject").json()["status"] == "escalated"
 
 
