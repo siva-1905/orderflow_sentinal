@@ -123,6 +123,32 @@ def seed(db: Session = Depends(get_db)):
 # ---------------------------------------------------------------
 # Workflow: helpers
 # ---------------------------------------------------------------
+def has_resolution_for(db: Session, incident: Incident) -> bool:
+    return repository.get_resolution(db, incident.failure_type, incident.failing_service) is not None
+
+
+def learn_resolution(db: Session, incident: Incident, action_type, notes, automatic: bool) -> None:
+    """Remember what a human did to fix a high-risk failure, so the next one can be automatic."""
+    if automatic or incident.risk_level != RiskLevel.HIGH:
+        return
+    saved = repository.save_resolution(
+        db,
+        now(),
+        failure_type=incident.failure_type,
+        failing_service=incident.failing_service,
+        action_type=action_type,
+        notes=notes,
+        source_incident_id=incident.incident_id,
+    )
+    if saved:
+        audit(
+            db,
+            incident.incident_id,
+            "recovery_engine",
+            "resolution_learned",
+            f"saved the human fix as a recorded resolution for {incident.failure_type.value}",
+        )
+        
 MAX_AUTO_RETRIES = 3
 
 NEXT_STATUS_BY_RISK = {
@@ -155,7 +181,14 @@ def update_incident(db: Session, incident: Incident, **changes) -> Incident:
 def add_diagnosis(incident_id: str, payload: DiagnosisIn, db: Session = Depends(get_db)):
     incident = find_incident(db, incident_id)
     new_status = NEXT_STATUS_BY_RISK[payload.risk_level]
+    matched = None
+    if payload.risk_level == RiskLevel.HIGH:
+        matched = repository.get_resolution(db, incident.failure_type, incident.failing_service)
+        if matched is not None:
+            new_status = IncidentStatus.DIAGNOSED
     ensure_transition(incident.status, new_status)
+    if matched is not None:
+        repository.mark_resolution_used(db, incident.failure_type, incident.failing_service)
     updated = update_incident(
         db,
         incident,
@@ -171,7 +204,8 @@ def add_diagnosis(incident_id: str, payload: DiagnosisIn, db: Session = Depends(
         incident_id,
         "diagnosis_module",
         "diagnosis_added",
-        f"risk={payload.risk_level.value}, status -> {new_status.value}",
+        f"risk={payload.risk_level.value}, status -> {new_status.value}"
+        + (f"; recorded resolution {matched['source_incident_id']} ({matched['action_type']})" if matched else ""),
     )
     return updated
 
@@ -204,6 +238,7 @@ def record_recovery(incident_id: str, payload: RecoveryIn, db: Session = Depends
         attempt_number=payload.attempt_number,
         idempotency_key=payload.idempotency_key,
         max_auto_retries=MAX_AUTO_RETRIES,
+        has_resolution=has_resolution_for(db, incident),
     )
     # Decide the next status.
     current = incident.status
@@ -238,6 +273,8 @@ def record_recovery(incident_id: str, payload: RecoveryIn, db: Session = Depends
         f"{payload.action_type.value} attempt {payload.attempt_number}: "
         f"{payload.result.value}, verified={payload.verified}, status -> {target.value}",
     )
+    if target == IncidentStatus.RESOLVED:
+        learn_resolution(db, incident, payload.action_type, payload.notes, payload.automatic)
     return {"duplicate": False, "action": record, "incident": updated}
 
 
@@ -269,6 +306,7 @@ def check_recovery(incident_id: str, payload: RecoveryCheckIn, db: Session = Dep
         attempt_number=payload.attempt_number,
         idempotency_key=payload.idempotency_key,
         max_auto_retries=MAX_AUTO_RETRIES,
+        has_resolution=has_resolution_for(db, incident),
     )
     return {"allowed": True, "duplicate": False, "next_attempt_number": len(actions) + 1}
 
@@ -301,6 +339,7 @@ def verify_recovery(incident_id: str, attempt_number: int, db: Session = Depends
         "recovery_verified",
         f"attempt {attempt_number} verified, status -> resolved",
     )
+    learn_resolution(db, incident, action["action_type"], action["notes"], action["automatic"])
     return {"action": verified, "incident": updated}
 
 @app.post("/incidents/{incident_id}/approval", response_model=Incident, responses=error_docs(404, 409, 422))
