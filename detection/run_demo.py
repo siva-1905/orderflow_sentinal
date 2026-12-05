@@ -14,6 +14,7 @@ from typing import List
 import httpx
 
 from contracts.models import OrderEvent
+from detection.dedupe import existing_keys, only_new
 from detection.detector import detect_all
 from detection.logging_setup import LOG_FILE, get_logger, log_event, log_incident
 from detection.rules import classify_event
@@ -58,7 +59,12 @@ def main() -> None:
                 client.post("/events", json=event.model_dump(mode="json")).raise_for_status()
             print(f"Sent {len(events)} events to POST /events")
 
-            for inc in incidents:
+            fresh = only_new(incidents, existing_keys(args.url))
+            skipped = len(incidents) - len(fresh)
+            if skipped:
+                print(f"Skipped {skipped} incidents that already exist in the backend.")
+
+            for inc in fresh:
                 response = client.post("/incidents", json=inc.model_dump(mode="json"))
                 response.raise_for_status()
                 created = response.json()
