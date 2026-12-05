@@ -1,3 +1,4 @@
+
 import httpx
 import pytest
 from unittest.mock import Mock
@@ -496,11 +497,16 @@ def test_internal_retries_reuse_same_idempotency_key():
         assert result["action"]["verified"] is True
 
 
+# Automatic recovery risk rules:
+# - LOW: allowed, except uncertain payments.
+# - MEDIUM: allowed.
+# - HIGH: allowed only with a saved human resolution.
+
+
 @pytest.mark.parametrize(
     ("failure_type", "risk_level"),
     [
         ("payment_uncertain", "low"),
-        ("gateway_timeout", "medium"),
         ("gateway_timeout", "high"),
     ],
 )
@@ -537,6 +543,67 @@ def test_automatic_recovery_is_blocked_before_operation(
         )
 
     assert calls == []
+
+
+@pytest.mark.parametrize(
+    ("risk_level", "has_resolution"),
+    [
+        ("medium", False),
+        ("high", True),
+    ],
+)
+def test_automatic_recovery_allows_medium_and_resolved_high_risk(
+    risk_level,
+    has_resolution,
+):
+    class FakeAPI:
+        def get_incident(self, incident_id):
+            return {
+                "incident_id": incident_id,
+                "order_id": "ORD-1025",
+                "failure_type": "gateway_timeout",
+                "risk_level": risk_level,
+            }
+
+        def get_recovery_attempts(self, incident_id):
+            return []
+
+        def check_recovery(self, incident_id, payload):
+            return {
+                "allowed": True,
+                "duplicate": False,
+                "next_attempt_number": 1,
+            }
+
+        def record_recovery(self, incident_id, payload):
+            return {
+                "action": payload,
+                "incident": {
+                    "incident_id": incident_id,
+                    "status": "resolved",
+                },
+            }
+
+    api = FakeAPI()
+    calls = []
+
+    def operation(key):
+        calls.append(key)
+        return "completed"
+
+    result = coordinate_recovery(
+        api,
+        "INC-0001",
+        operation,
+        action_type=RecoveryAction.RETRY,
+        automatic=True,
+        verify=lambda value: value == "completed",
+        has_resolution=has_resolution,
+    )
+
+    assert len(calls) == 1
+    assert result["action"]["result"] == "success"
+    assert result["action"]["verified"] is True
 
 
 def test_payment_recovery_uses_stable_payment_key_and_attempt_key_for_backend():

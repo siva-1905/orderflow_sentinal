@@ -70,11 +70,36 @@ class RecoveryAPIClient:
     def get_incident(self, incident_id: str) -> Any:
         return self._request("GET", f"/incidents/{incident_id}")
 
-    def get_events(self, order_id: str) -> Any:
+    def get_resolution(self, incident_id: str) -> Any:
+        """Get the saved human resolution for an incident, if one exists."""
+        return self._request(
+            "GET",
+            f"/incidents/{incident_id}/resolution",
+        )
+
+    def get_events(
+        self,
+        order_id: str,
+        service: Optional[str] = None,
+    ) -> Any:
+        """Get events for an order, optionally filtered by service."""
+        params = {"order_id": order_id}
+
+        if service is not None:
+            params["service"] = service
+
         return self._request(
             "GET",
             "/events",
-            params={"order_id": order_id},
+            params=params,
+        )
+
+    def post_event(self, event: dict) -> Any:
+        """Post a simulated downstream event."""
+        return self._request(
+            "POST",
+            "/events",
+            json_body=event,
         )
 
     def get_order_timeline(self, order_id: str) -> Any:
@@ -95,7 +120,6 @@ class RecoveryAPIClient:
         payload: dict,
     ) -> Any:
         """Check whether a recovery attempt is allowed before execution."""
-
         return self._request(
             "POST",
             f"/incidents/{incident_id}/recovery/check",
@@ -112,7 +136,6 @@ class RecoveryAPIClient:
             f"/incidents/{incident_id}/recovery",
             json_body=payload,
         )
-
 
     def verify_recovery(
         self,

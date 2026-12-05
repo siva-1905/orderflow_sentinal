@@ -1,3 +1,4 @@
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -33,6 +34,42 @@ def test_get_recovery_attempts(api):
     attempts = api.get_recovery_attempts("INC-0001")
 
     assert isinstance(attempts, list)
+
+
+def test_get_resolution_calls_correct_endpoint(api, monkeypatch):
+    captured = {}
+
+    def mock_request(method, path, **kwargs):
+        captured["method"] = method
+        captured["path"] = path
+        captured["kwargs"] = kwargs
+        return None
+
+    monkeypatch.setattr(api, "_request", mock_request)
+
+    result = api.get_resolution("INC-0001")
+
+    assert result is None
+    assert captured["method"] == "GET"
+    assert captured["path"] == "/incidents/INC-0001/resolution"
+    assert captured["kwargs"] == {}
+
+
+def test_get_resolution_returns_saved_human_fix(api, monkeypatch):
+    expected = {
+        "action_type": "retry",
+        "notes": "Human fixed the previous failure",
+    }
+
+    def mock_request(method, path, **kwargs):
+        return expected
+
+    monkeypatch.setattr(api, "_request", mock_request)
+
+    result = api.get_resolution("INC-0001")
+
+    assert result == expected
+    assert result["action_type"] == "retry"
 
 
 def test_record_recovery_and_read_attempt(api):
