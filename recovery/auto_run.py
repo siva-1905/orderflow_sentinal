@@ -82,6 +82,18 @@ def _run_incident(api: RecoveryAPIClient, incident: dict) -> dict:
 
     incident_id = incident["incident_id"]
 
+    # Uncertain payments must always be handled manually.
+    # Skip before making any recovery API calls.
+    if incident.get("failure_type") == FailureType.PAYMENT_UNCERTAIN.value:
+        return _record(
+            incident_id,
+            "skip",
+            "needs_attention",
+            "needs_attention",
+            "Uncertain payment incident skipped. "
+            "Manual review is required.",
+        )
+
     resolution = api.get_resolution(incident_id)
 
     if resolution:
@@ -90,38 +102,6 @@ def _run_incident(api: RecoveryAPIClient, incident: dict) -> dict:
         action_type = RecoveryAction.RETRY
 
     action_name = action_type.value
-
-    # Uncertain payments must never be automatically retried.
-    # Check the payment event stream before asking for permission.
-    if incident.get("failure_type") == FailureType.PAYMENT_UNCERTAIN.value:
-        latest_payment = _latest_payment_event(api, incident)
-
-        if latest_payment is None:
-            return _record(
-                incident_id,
-                action_name,
-                "needs_attention",
-                "needs_attention",
-                "No payment event exists to act on. A real integration "
-                "would query the payment provider.",
-            )
-
-        if (
-            latest_payment.get("status_code") == 200
-            and not latest_payment.get("error_message")
-        ):
-            return _record(
-                incident_id,
-                action_name,
-                "needs_attention",
-                "needs_attention",
-                "The latest payment event is successful. No automatic "
-                "payment operation was performed. A real integration "
-                "would query the payment provider.",
-            )
-
-        # A failed payment event is not permission to retry.
-        # The backend's automatic-payment rule remains final.
 
     while True:
         attempts = api.get_recovery_attempts(incident_id)

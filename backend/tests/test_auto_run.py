@@ -6,6 +6,7 @@ from recovery.api_client import RecoveryAPIError
 from recovery import auto_run
 from datetime import datetime, timezone
 
+
 class FakeAPI:
     def __init__(self):
         self.attempts = []
@@ -148,8 +149,10 @@ def test_uncertain_payment_without_event_needs_attention(incident):
 
     result = auto_run._run_incident(api, incident)
 
+    assert result["action"] == "skip"
     assert result["result"] == "needs_attention"
-    assert "No payment event" in result["reason"]
+    assert result["final_status"] == "needs_attention"
+    assert "Manual review is required" in result["reason"]
     assert api.check_calls == 0
     assert api.events == []
 
