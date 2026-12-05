@@ -95,3 +95,36 @@ def test_verified_at_record_time_also_learns():
 
     second = new_incident("ORD-7302")
     assert diagnose(second, "high").json()["status"] == "diagnosed"
+
+def test_repeated_uncertain_payment_is_automatic_only_after_a_human_fix():
+    first = new_incident("ORD-7501", "payment_uncertain", "payment")
+    assert diagnose(first, "high").json()["status"] == "awaiting_approval"
+    approve(first)
+    human = client.post(
+        f"/incidents/{first}/recovery",
+        json={
+            "action_type": "retry",
+            "attempt_number": 1,
+            "automatic": False,
+            "result": "success",
+            "verified": True,
+            "idempotency_key": "pay-ORD-7501",
+            "notes": "checked the charge with the bank",
+        },
+    )
+    assert human.status_code == 200
+
+    second = new_incident("ORD-7502", "payment_uncertain", "payment")
+    assert diagnose(second, "high").json()["status"] == "diagnosed"
+    auto = client.post(
+        f"/incidents/{second}/recovery",
+        json={
+            "action_type": "retry",
+            "attempt_number": 1,
+            "automatic": True,
+            "result": "success",
+            "verified": True,
+            "idempotency_key": "pay-ORD-7502",
+        },
+    )
+    assert auto.status_code == 200

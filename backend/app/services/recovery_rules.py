@@ -52,13 +52,13 @@ def check_recovery_allowed(
             raise ApiError(
                 403,
                 "auto_recovery_not_allowed",
-                "automatic recovery is only allowed for low-risk incidents",
+                "automatic recovery on a high-risk incident needs a recorded resolution",
             )
-        if incident.failure_type == FailureType.PAYMENT_UNCERTAIN:
+        if incident.failure_type == FailureType.PAYMENT_UNCERTAIN and not has_resolution:
             raise ApiError(
                 403,
                 "auto_recovery_not_allowed",
-                "uncertain payments are never retried automatically",
+                "uncertain payments are not retried automatically without a recorded human resolution"
             )
 
     # Rule 3b: a retry of an uncertain payment must carry an idempotency key.
