@@ -1,5 +1,5 @@
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import {
   BrainCircuit,
   AlertTriangle,
@@ -7,243 +7,412 @@ import {
   Activity,
   CheckCircle,
   ArrowRight,
+  ShieldAlert,
+  Target,
+  ClipboardList,
+  RefreshCw,
+  Clock,
+  Sparkles,
 } from "lucide-react";
 import { getIncidents } from "../services/api";
 
 function Diagnosis() {
   const [incidents, setIncidents] = useState([]);
-  const [selectedIncident, setSelectedIncident] = useState(null);
+  const [selectedIncidentId, setSelectedIncidentId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  async function loadIncidents() {
+  const loadIncidents = useCallback(async () => {
     try {
-      setLoading(true);
       setError("");
 
       const data = await getIncidents();
-      setIncidents(data);
+      const list = Array.isArray(data)
+        ? data
+        : data?.incidents || [];
 
-      if (data.length > 0) {
-        selectIncident(data[0]);
-      } else {
-        setSelectedIncident(null);
-      }
+      setIncidents(list);
+
+      setSelectedIncidentId((current) => {
+        if (current && list.some((item) => item.incident_id === current)) {
+          return current;
+        }
+        return list[0]?.incident_id || null;
+      });
     } catch (err) {
       setError(err.message || "Unable to load incidents.");
     } finally {
       setLoading(false);
     }
-  }
-
-  function selectIncident(incident) {
-    setSelectedIncident(incident);
-  }
+  }, []);
 
   useEffect(() => {
     loadIncidents();
-  }, []);
+    const timer = setInterval(loadIncidents, 10000);
+    return () => clearInterval(timer);
+  }, [loadIncidents]);
 
-  const hasDiagnosis = selectedIncident && (
-    selectedIncident.root_cause ||
-    selectedIncident.recommended_action ||
-    selectedIncident.confidence != null
+  const selected = incidents.find(
+    (item) => item.incident_id === selectedIncidentId
   );
 
-  const evidence = Array.isArray(selectedIncident?.evidence)
-    ? selectedIncident.evidence
+  const evidence = Array.isArray(selected?.evidence)
+    ? [...new Set(selected.evidence)]
     : [];
 
+  const confidence = Number(selected?.confidence);
+  const hasConfidence =
+    selected?.confidence != null && Number.isFinite(confidence);
+
+  const confidencePercent = hasConfidence
+    ? Math.min(Math.max(confidence * 100, 0), 100)
+    : 0;
+
+  const risk = String(selected?.risk_level || "Unknown").toLowerCase();
+
+  const riskClass = ["high", "critical"].includes(risk)
+    ? "high"
+    : risk === "medium"
+      ? "medium"
+      : risk === "low"
+        ? "low"
+        : "unknown";
+
+  const hasDiagnosis =
+    selected &&
+    (
+      selected.root_cause ||
+      selected.recommended_action ||
+      hasConfidence ||
+      selected.risk_level
+    );
+
+  const highRiskCount = incidents.filter((item) =>
+    ["high", "critical"].includes(
+      String(item.risk_level || "").toLowerCase()
+    )
+  ).length;
+
+  const resolvedCount = incidents.filter(
+    (item) => String(item.status).toLowerCase() === "resolved"
+  ).length;
+
   return (
-    <div className="dashboard-content diagnosis-page">
-      <div className="page-heading">
+    <div className="dx-page">
+      <header className="dx-header">
         <div>
-          <h1>AI Diagnosis Center</h1>
+          <div className="dx-eyebrow">
+            <Sparkles size={15} />
+            INTELLIGENCE CENTER
+          </div>
+          <h1>AI Diagnosis</h1>
           <p>
-            View automatically generated AI diagnoses for order failures
+            Automated intelligence for investigating order failures
+            and understanding operational risk.
           </p>
         </div>
 
-        <div className="diagnosis-status">
-          <Activity size={17} />
-          Backend Connected
+        <div className="dx-connection">
+          <span className="dx-pulse" />
+          Backend connected
         </div>
-      </div>
-
-      <div className="diagnosis-summary">
-        <div className="diagnosis-stat">
-          <BrainCircuit size={25} />
-          <div>
-            <span>Total Incidents</span>
-            <h2>{incidents.length}</h2>
-          </div>
-        </div>
-
-        <div className="diagnosis-stat">
-          <AlertTriangle size={25} />
-          <div>
-            <span>Selected Incident</span>
-            <h2>
-              {selectedIncident
-                ? selectedIncident.incident_id
-                : "--"}
-            </h2>
-          </div>
-        </div>
-
-        <div className="diagnosis-stat">
-          <CheckCircle size={25} />
-          <div>
-            <span>Diagnosis Mode</span>
-            <h2>Automatic AI</h2>
-          </div>
-        </div>
-      </div>
-
-      {loading && <p>Loading incidents...</p>}
+      </header>
 
       {error && (
-        <p style={{ color: "red", margin: "12px 0" }}>
+        <div className="dx-error">
+          <AlertTriangle size={18} />
           {error}
-        </p>
+          <button onClick={loadIncidents}>Retry</button>
+        </div>
+      )}
+
+      <section className="dx-stats">
+        <div className="dx-stat">
+          <div className="dx-stat-icon purple">
+            <BrainCircuit size={21} />
+          </div>
+          <div>
+            <span>Total incidents</span>
+            <strong>{incidents.length}</strong>
+            <small>Recorded incidents</small>
+          </div>
+        </div>
+
+        <div className="dx-stat">
+          <div className="dx-stat-icon red">
+            <ShieldAlert size={21} />
+          </div>
+          <div>
+            <span>High severity</span>
+            <strong>{highRiskCount}</strong>
+            <small>Requires attention</small>
+          </div>
+        </div>
+
+        <div className="dx-stat">
+          <div className="dx-stat-icon green">
+            <CheckCircle size={21} />
+          </div>
+          <div>
+            <span>Resolved</span>
+            <strong>{resolvedCount}</strong>
+            <small>Successfully resolved</small>
+          </div>
+        </div>
+
+        <div className="dx-stat">
+          <div className="dx-stat-icon blue">
+            <Activity size={21} />
+          </div>
+          <div>
+            <span>Diagnosis engine</span>
+            <strong className="dx-auto">Automatic AI</strong>
+            <small>Backend generated</small>
+          </div>
+        </div>
+      </section>
+
+      {loading && (
+        <div className="dx-empty">
+          <RefreshCw size={25} className="dx-spin" />
+          <h3>Loading incidents</h3>
+          <p>Retrieving diagnosis information from the backend.</p>
+        </div>
       )}
 
       {!loading && incidents.length === 0 && !error && (
-        <p>No incidents found. Seed the backend to add sample incidents.</p>
+        <div className="dx-empty">
+          <BrainCircuit size={30} />
+          <h3>No incidents found</h3>
+          <p>Incidents will appear here when reported by the backend.</p>
+        </div>
       )}
 
       {!loading && incidents.length > 0 && (
-        <div className="diagnosis-layout">
-          <div className="incident-list-card">
-            <h2>Backend Incidents</h2>
-            <p className="section-subtitle">
-              Select an incident to view its diagnosis
-            </p>
+        <div className="dx-workspace">
+          <aside className="dx-explorer">
+            <div className="dx-explorer-heading">
+              <div>
+                <h2>Incident Explorer</h2>
+                <p>Select an incident to investigate</p>
+              </div>
+              <span className="dx-count">{incidents.length}</span>
+            </div>
 
-            {incidents.map((incident) => (
-              <button
-                key={incident.incident_id}
-                className={`incident-option ${
-                  selectedIncident?.incident_id === incident.incident_id
-                    ? "selected"
-                    : ""
-                }`}
-                onClick={() => selectIncident(incident)}
-              >
-                <div className="incident-icon orange">
-                  <AlertTriangle size={20} />
+            <div className="dx-incident-list">
+              {incidents.map((incident) => {
+                const active =
+                  selectedIncidentId === incident.incident_id;
+
+                return (
+                  <button
+                    key={incident.incident_id}
+                    className={`dx-incident ${active ? "active" : ""}`}
+                    onClick={() =>
+                      setSelectedIncidentId(incident.incident_id)
+                    }
+                  >
+                    <div className="dx-incident-top">
+                      <strong>{incident.incident_id}</strong>
+                      <ArrowRight size={16} />
+                    </div>
+
+                    <span className="dx-failure">
+                      {String(
+                        incident.failure_type || "Unknown failure"
+                      ).replaceAll("_", " ")}
+                    </span>
+
+                    <div className="dx-incident-bottom">
+                      <span>
+                        <Server size={13} />
+                        {incident.failing_service || "Unknown service"}
+                      </span>
+                      <small className={String(
+                        incident.status || "unknown"
+                      ).toLowerCase()}>
+                        {incident.status || "Unknown"}
+                      </small>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="dx-explorer-note">
+              <Activity size={15} />
+              <span>Incident data refreshes automatically.</span>
+            </div>
+          </aside>
+
+          {selected && (
+            <main className="dx-report">
+              <div className="dx-report-header">
+                <div className="dx-report-title">
+                  <div className="dx-brain">
+                    <BrainCircuit size={25} />
+                  </div>
+                  <div>
+                    <span>AI ANALYSIS REPORT</span>
+                    <h2>{selected.incident_id}</h2>
+                    <p>Order {selected.order_id || "Not available"}</p>
+                  </div>
                 </div>
 
-                <div className="incident-option-text">
-                  <strong>{incident.incident_id}</strong>
-                  <span>{incident.failure_type}</span>
-                  <span>Status: {incident.status}</span>
-                </div>
-
-                <ArrowRight size={17} />
-              </button>
-            ))}
-          </div>
-
-          {selectedIncident && (
-            <div className="diagnosis-result-card">
-              <div className="result-heading">
-                <div className="result-icon">
-                  <BrainCircuit size={25} />
-                </div>
-
-                <div>
-                  <span>INCIDENT DIAGNOSIS</span>
-                  <h2>{selectedIncident.incident_id}</h2>
+                <div className="dx-generated">
+                  <span />
+                  Automatic diagnosis
                 </div>
               </div>
 
-              <div className="diagnosis-detail">
-                <h3>
-                  <Server size={17} /> Incident Information
-                </h3>
-                <p><strong>Order:</strong> {selectedIncident.order_id}</p>
-                <p><strong>Failure:</strong> {selectedIncident.failure_type}</p>
-                <p><strong>Service:</strong> {selectedIncident.failing_service}</p>
-                <p><strong>Status:</strong> {selectedIncident.status}</p>
+              <div className="dx-metadata">
+                <div>
+                  <span>Failure type</span>
+                  <strong>
+                    {String(selected.failure_type || "Unknown").replaceAll("_", " ")}
+                  </strong>
+                </div>
+                <div>
+                  <span>Service</span>
+                  <strong>{selected.failing_service || "Unknown"}</strong>
+                </div>
+                <div>
+                  <span>Current status</span>
+                  <strong>{selected.status || "Unknown"}</strong>
+                </div>
               </div>
 
               {!hasDiagnosis ? (
-                <div className="diagnosis-detail">
+                <div className="dx-waiting">
+                  <Clock size={25} />
+                  <h3>Diagnosis not available yet</h3>
                   <p>
-                    Waiting for automatic diagnosis
-                  </p>
-                  <p>
-                    The AI pipeline has not generated diagnosis details
-                    for this incident yet.
+                    The incident exists, but the backend has not supplied
+                    diagnosis details.
                   </p>
                 </div>
               ) : (
                 <>
-                  <div className="diagnosis-detail">
-                    <h3>
-                      <AlertTriangle size={17} /> Root Cause
-                    </h3>
-                    <textarea
-                      value={selectedIncident.root_cause || ""}
-                      readOnly
-                      rows={3}
-                      style={{ width: "100%", padding: "10px" }}
-                    />
+                  <section className="dx-root">
+                    <div className="dx-section-title">
+                      <div className="dx-section-icon purple">
+                        <Target size={19} />
+                      </div>
+                      <div>
+                        <h3>Root Cause Analysis</h3>
+                        <p>Why this incident happened</p>
+                      </div>
+                      <span className="dx-ai-label">AI INSIGHT</span>
+                    </div>
+
+                    <p className="dx-root-text">
+                      {selected.root_cause || "Root cause not available."}
+                    </p>
+                  </section>
+
+                  <div className="dx-analysis-grid">
+                    <section className="dx-analysis-card">
+                      <div className="dx-section-title">
+                        <div className="dx-section-icon blue">
+                          <BrainCircuit size={18} />
+                        </div>
+                        <div>
+                          <h3>AI Confidence</h3>
+                          <p>Diagnosis confidence score</p>
+                        </div>
+                      </div>
+
+                      <div className="dx-confidence-number">
+                        <strong>
+                          {hasConfidence ? confidence.toFixed(2) : "N/A"}
+                        </strong>
+                        {hasConfidence && (
+                          <span>{confidencePercent.toFixed(0)}%</span>
+                        )}
+                      </div>
+
+                      <div className="dx-progress">
+                        <div
+                          style={{ width: `${confidencePercent}%` }}
+                        />
+                      </div>
+                    </section>
+
+                    <section className="dx-analysis-card">
+                      <div className="dx-section-title">
+                        <div className="dx-section-icon orange">
+                          <ShieldAlert size={18} />
+                        </div>
+                        <div>
+                          <h3>Risk Assessment</h3>
+                          <p>Operational risk level</p>
+                        </div>
+                      </div>
+
+                      <div className="dx-risk">
+                        <span className={`dx-risk-dot ${riskClass}`} />
+                        <strong className={riskClass}>
+                          {selected.risk_level || "Unknown"}
+                        </strong>
+                      </div>
+                      <p className="dx-risk-caption">
+                        Backend-assigned risk classification
+                      </p>
+                    </section>
                   </div>
 
-                  <div className="diagnosis-detail">
-                    <h3>AI Confidence (0 to 1)</h3>
-                    <input
-                      type="text"
-                      value={
-                        selectedIncident.confidence != null
-                          ? selectedIncident.confidence
-                          : "Not available"
-                      }
-                      readOnly
-                      style={{ width: "100%", padding: "10px" }}
-                    />
-                  </div>
+                  <section className="dx-recommendation">
+                    <div className="dx-section-title">
+                      <div className="dx-section-icon green">
+                        <CheckCircle size={19} />
+                      </div>
+                      <div>
+                        <h3>Recommended Action</h3>
+                        <p>Suggested next operational step</p>
+                      </div>
+                    </div>
 
-                  <div className="diagnosis-detail">
-                    <h3>Risk Level</h3>
-                    <input
-                      type="text"
-                      value={selectedIncident.risk_level || "Not available"}
-                      readOnly
-                      style={{ width: "100%", padding: "10px" }}
-                    />
-                  </div>
+                    <p>
+                      {selected.recommended_action ||
+                        "No recommendation available."}
+                    </p>
+                  </section>
 
-                  <div className="diagnosis-detail recommendation">
-                    <h3>
-                      <CheckCircle size={17} /> Recommended Action
-                    </h3>
-                    <textarea
-                      value={selectedIncident.recommended_action || ""}
-                      readOnly
-                      rows={3}
-                      style={{ width: "100%", padding: "10px" }}
-                    />
-                  </div>
+                  <section className="dx-evidence">
+                    <div className="dx-section-title">
+                      <div className="dx-section-icon blue">
+                        <ClipboardList size={19} />
+                      </div>
+                      <div>
+                        <h3>Evidence & Signals</h3>
+                        <p>Supporting diagnostic information</p>
+                      </div>
+                      <span className="dx-count">{evidence.length}</span>
+                    </div>
 
-                  <div className="diagnosis-detail">
-                    <h3>Evidence</h3>
-                    <textarea
-                      value={
-                        evidence.length > 0
-                          ? evidence.join("\n")
-                          : "No evidence available"
-                      }
-                      readOnly
-                      rows={4}
-                      style={{ width: "100%", padding: "10px" }}
-                    />
-                  </div>
+                    {evidence.length > 0 ? (
+                      <ul>
+                        {evidence.map((item, index) => (
+                          <li key={`${index}-${String(item)}`}>
+                            <CheckCircle size={15} />
+                            {String(item)}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="dx-no-evidence">
+                        No additional evidence supplied by the backend.
+                      </p>
+                    )}
+                  </section>
                 </>
               )}
-            </div>
+
+              <footer className="dx-footer">
+                <Activity size={15} />
+                Automatically generated by the backend · Read-only report
+              </footer>
+            </main>
           )}
         </div>
       )}
