@@ -25,6 +25,8 @@ const API_BASE_URL = "http://127.0.0.1:8000";
 function DashboardHome() {
   const [incidents, setIncidents] = useState([]);
   const [backendOnline, setBackendOnline] = useState(false);
+  const [autoResolvedCount, setAutoResolvedCount] = useState(0);
+const [autoResolvedPercent, setAutoResolvedPercent] = useState(0);
   const [loading, setLoading] = useState(true);
   const [lastUpdated, setLastUpdated] = useState("");
 
@@ -33,11 +35,12 @@ function DashboardHome() {
 
     const fetchDashboardData = async () => {
       try {
-        const [healthResponse, incidentsResponse] =
-          await Promise.allSettled([
-            axios.get(`${API_BASE_URL}/health`),
-            axios.get(`${API_BASE_URL}/incidents`)
-          ]);
+        const [healthResponse, incidentsResponse, metricsResponse] =
+  await Promise.allSettled([
+    axios.get(`${API_BASE_URL}/health`),
+    axios.get(`${API_BASE_URL}/incidents`),
+    axios.get(`${API_BASE_URL}/metrics/summary`)
+  ]);
 
         if (!isMounted) return;
 
@@ -65,6 +68,18 @@ function DashboardHome() {
             incidentsResponse.reason
           );
         }
+        // Get automatic recovery metrics
+if (metricsResponse.status === "fulfilled") {
+  const metrics = metricsResponse.value.data;
+
+  setAutoResolvedCount(metrics.auto_resolved_count ?? 0);
+  setAutoResolvedPercent(metrics.auto_resolved_percent ?? 0);
+} else {
+  console.error(
+    "Unable to fetch recovery metrics:",
+    metricsResponse.reason
+  );
+}
 
         setLastUpdated(new Date().toLocaleTimeString());
 
@@ -143,6 +158,17 @@ function DashboardHome() {
           <h2>{resolvedIncidents.length}</h2>
           <span>Successfully resolved</span>
         </div>
+        <div className="stat-card">
+  <p>Automatically Resolved</p>
+  <h2>{autoResolvedCount}</h2>
+  <span>Resolved by automatic recovery</span>
+</div>
+
+<div className="stat-card">
+  <p>Auto-Resolution Rate</p>
+  <h2>{autoResolvedPercent}%</h2>
+  <span>Automatic recovery success rate</span>
+</div>
 
         <div className="stat-card">
           <p>Backend API</p>
