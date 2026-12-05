@@ -30,6 +30,7 @@ def coordinate_recovery(
     verify: Callable[[Any], bool],
     idempotency_key: Optional[str] = None,
     max_attempts: int = 3,
+    has_resolution: bool = False,
 ) -> dict:
     """Execute one recovery workflow and record its result."""
 
@@ -43,17 +44,24 @@ def coordinate_recovery(
         else None
     )
 
-    # Automatic recovery is restricted to low-risk incidents.
+    # Automatic recovery supports LOW and MEDIUM risk.
+    # HIGH risk requires a previously recorded human resolution.
+    # Uncertain payments are never recovered automatically.
     if automatic:
-        if risk_level != RiskLevel.LOW:
-            raise ValueError(
-                "Automatic recovery is only allowed for low-risk incidents."
-            )
-
         if failure_type == FailureType.PAYMENT_UNCERTAIN:
             raise ValueError(
                 "Uncertain payments cannot be recovered automatically."
             )
+
+        if risk_level not in (RiskLevel.LOW, RiskLevel.MEDIUM):
+            if not (
+                risk_level == RiskLevel.HIGH
+                and has_resolution
+            ):
+                raise ValueError(
+                    "Automatic recovery requires LOW or MEDIUM risk, "
+                    "or a saved human resolution for HIGH risk."
+                )
 
     # A successful but unverified attempt must never be rerun.
     unverified_success = next(
