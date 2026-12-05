@@ -32,6 +32,7 @@ def check_recovery_allowed(
     attempt_number: int,
     idempotency_key: Optional[str],
     max_auto_retries: int,
+    has_resolution: bool = False,
 ) -> int:
     """Rules 2-5. Raises ApiError if refused.
 
@@ -47,7 +48,7 @@ def check_recovery_allowed(
 
     # Rule 3: automatic actions need low risk; uncertain payments are never retried.
     if automatic:
-        if incident.risk_level != RiskLevel.LOW:
+        if incident.risk_level == RiskLevel.HIGH and not has_resolution:
             raise ApiError(
                 403,
                 "auto_recovery_not_allowed",

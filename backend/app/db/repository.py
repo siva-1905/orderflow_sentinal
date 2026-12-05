@@ -6,7 +6,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from backend.app.db.models import AuditRow, EventRow, IncidentRow, RecoveryActionRow
+from backend.app.db.models import AuditRow, EventRow, IncidentRow, RecoveryActionRow, ResolutionRow
 from contracts.models import Incident, OrderEvent
 
 EVENT_COLUMNS = {column.name for column in EventRow.__table__.columns}
@@ -222,3 +222,74 @@ def mark_recovery_verified(
     row.verified = True
     db.commit()
     return _action_dict(row)
+
+# ----------------------------------------------------------- resolutions
+def _resolution_dict(row: ResolutionRow) -> dict:
+    return {
+        "failure_type": row.failure_type,
+        "failing_service": row.failing_service,
+        "action_type": row.action_type,
+        "notes": row.notes,
+        "source_incident_id": f"INC-{row.source_incident_id:04d}",
+        "times_used": row.times_used,
+    }
+
+
+def get_resolution(db: Session, failure_type, failing_service) -> Optional[dict]:
+    row = db.scalars(
+        select(ResolutionRow).where(
+            ResolutionRow.failure_type == _plain(failure_type),
+            ResolutionRow.failing_service == _plain(failing_service),
+        )
+    ).first()
+    return _resolution_dict(row) if row else None
+
+
+def save_resolution(
+    db: Session,
+    created_at: datetime,
+    *,
+    failure_type,
+    failing_service,
+    action_type,
+    notes: Optional[str],
+    source_incident_id: str,
+) -> bool:
+    """Keep the first human resolution for a failure type and service. True if saved."""
+    number = parse_incident_id(source_incident_id)
+    if number is None:
+        raise ValueError(f"bad incident id '{source_incident_id}'")
+    if get_resolution(db, failure_type, failing_service) is not None:
+        return False
+    db.add(
+        ResolutionRow(
+            failure_type=_plain(failure_type),
+            failing_service=_plain(failing_service),
+            action_type=_plain(action_type),
+            notes=notes,
+            source_incident_id=number,
+            created_at=created_at,
+        )
+    )
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return False
+    return True
+
+
+def mark_resolution_used(db: Session, failure_type, failing_service) -> None:
+    row = db.scalars(
+        select(ResolutionRow).where(
+            ResolutionRow.failure_type == _plain(failure_type),
+            ResolutionRow.failing_service == _plain(failing_service),
+        )
+    ).first()
+    if row is not None:
+        row.times_used += 1
+        db.commit()
+
+def list_resolutions(db: Session) -> List[dict]:
+    rows = db.scalars(select(ResolutionRow).order_by(ResolutionRow.id))
+    return [_resolution_dict(r) for r in rows]
