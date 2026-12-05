@@ -289,3 +289,7 @@ def mark_resolution_used(db: Session, failure_type, failing_service) -> None:
     if row is not None:
         row.times_used += 1
         db.commit()
+
+def list_resolutions(db: Session) -> List[dict]:
+    rows = db.scalars(select(ResolutionRow).order_by(ResolutionRow.id))
+    return [_resolution_dict(r) for r in rows]

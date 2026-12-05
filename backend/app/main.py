@@ -283,6 +283,17 @@ def list_recovery(incident_id: str, db: Session = Depends(get_db)):
     find_incident(db, incident_id)
     return repository.list_recovery_actions(db, incident_id)
 
+@app.get("/resolutions")
+def list_resolutions(db: Session = Depends(get_db)):
+    return repository.list_resolutions(db)
+
+
+@app.get("/incidents/{incident_id}/resolution", responses=error_docs(404))
+def incident_resolution(incident_id: str, db: Session = Depends(get_db)):
+    """The recorded human fix that applies to this incident, or null if none."""
+    incident = find_incident(db, incident_id)
+    return repository.get_resolution(db, incident.failure_type, incident.failing_service)
+
 @app.post("/incidents/{incident_id}/recovery/check", responses=error_docs(403, 404, 409, 422))
 def check_recovery(incident_id: str, payload: RecoveryCheckIn, db: Session = Depends(get_db)):
     """Pre-flight: runs the same rules as recording, but writes nothing."""
