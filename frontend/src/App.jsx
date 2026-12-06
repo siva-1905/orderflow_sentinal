@@ -1,365 +1,668 @@
 
 import { useEffect, useState } from "react";
-import axios from "axios";
-
-import {
-  BrowserRouter,
-  Routes,
-  Route
-} from "react-router-dom";
-
-import Sidebar from "./components/Sidebar";
-import Navbar from "./components/Navbar";
-
-import Orders from "./pages/Orders";
-import Diagnosis from "./pages/Diagnosis";
-import Incidents from "./pages/Incidents";
-import Recovery from "./pages/Recovery";
-
 import "./App.css";
 
-// FastAPI backend address
-const API_BASE_URL = "http://127.0.0.1:8000";
+import Diagnosis from "./pages/Diagnosis";
+import Incidents from "./pages/Incidents";
+import Orders from "./pages/Orders";
+import Recovery from "./pages/Recovery";
+import { api } from "./services/api";
 
-// Dashboard Home
-function DashboardHome() {
-  const [incidents, setIncidents] = useState([]);
-  const [backendOnline, setBackendOnline] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [lastUpdated, setLastUpdated] = useState("");
+const navigation = [
+  { id: "overview", label: "Overview", icon: "◫" },
+  { id: "orders", label: "Orders", icon: "▤" },
+  { id: "events", label: "Live Events", icon: "⌁" },
+  { id: "failures", label: "Failures", icon: "⚠" },
+  { id: "diagnosis", label: "AI Diagnosis", icon: "✧" },
+  { id: "recovery", label: "Auto Recovery", icon: "↻" },
+  { id: "resolutions", label: "Resolutions", icon: "✓" },
+  { id: "analytics", label: "Analytics", icon: "▥" },
+];
 
-  useEffect(() => {
-    let isMounted = true;
+const lifecycleStages = [
+  { name: "Detected", statuses: ["open", "new", "detected"] },
+  { name: "Diagnosing", statuses: ["diagnosing", "diagnosed"] },
+  { name: "Recovering", statuses: ["recovering"] },
+  { name: "Resolved", statuses: ["resolved"] },
+  { name: "Escalated", statuses: ["escalated", "awaiting_approval"] },
+];
 
-    const fetchDashboardData = async () => {
-      try {
-        const [healthResponse, incidentsResponse] =
-          await Promise.allSettled([
-            axios.get(`${API_BASE_URL}/health`),
-            axios.get(`${API_BASE_URL}/incidents`)
-          ]);
+function DashboardHome({ metrics, incidents, loading, error }) {
+  const [selectedFailure, setSelectedFailure] = useState("");
+  const [selectedStatus, setSelectedStatus] = useState("");
+  const [selectedStage, setSelectedStage] = useState("Payment");
 
-        if (!isMounted) return;
+  const total = metrics?.total_incidents ?? incidents.length;
+  const resolved = metrics?.resolved_count ?? 0;
+  const escalated = metrics?.escalated_count ?? 0;
+  const active = Math.max(total - resolved, 0);
+  const autoResolved = metrics?.auto_resolved_count ?? 0;
 
-        // Check backend health
-        if (healthResponse.status === "fulfilled") {
-          setBackendOnline(
-            healthResponse.value.data?.status === "ok"
-          );
-        } else {
-          setBackendOnline(false);
-        }
+  const failureTypes = metrics?.incidents_by_failure_type ?? {};
+  const failureEntries = Object.entries(failureTypes);
 
-        // Get incidents from backend
-        if (incidentsResponse.status === "fulfilled") {
-          const data = incidentsResponse.value.data;
-
-          const incidentList = Array.isArray(data)
-            ? data
-            : data?.incidents || data?.items || [];
-
-          setIncidents(incidentList);
-        } else {
-          console.error(
-            "Unable to fetch incidents:",
-            incidentsResponse.reason
-          );
-        }
-
-        setLastUpdated(new Date().toLocaleTimeString());
-
-      } catch (error) {
-        console.error("Dashboard update failed:", error);
-
-        if (isMounted) {
-          setBackendOnline(false);
-        }
-
-      } finally {
-        if (isMounted) {
-          setLoading(false);
-        }
-      }
-    };
-
-    // Initial API request
-    fetchDashboardData();
-
-    // Refresh every 5 seconds
-    const interval = setInterval(fetchDashboardData, 5000);
-
-    return () => {
-      isMounted = false;
-      clearInterval(interval);
-    };
-  }, []);
-
-  // Calculate dashboard statistics
-  const activeIncidents = incidents.filter(
-    (incident) => incident.status !== "resolved"
+  const failureTotal = failureEntries.reduce(
+    (sum, [, count]) => sum + Number(count || 0),
+    0
   );
 
-  const resolvedIncidents = incidents.filter(
-    (incident) => incident.status === "resolved"
-  );
+  const chartColors = [
+    "#10b981",
+    "#38bdf8",
+    "#fbbf24",
+    "#f87171",
+    "#a78bfa",
+  ];
+
+  let chartPosition = 0;
+
+  const chartGradient = failureEntries.length
+    ? `conic-gradient(${failureEntries
+        .map(([type, count], index) => {
+          const start = chartPosition;
+
+          chartPosition += failureTotal
+            ? (Number(count || 0) / failureTotal) * 100
+            : 0;
+
+          return `${chartColors[index % chartColors.length]} ${start}% ${chartPosition}%`;
+        })
+        .join(", ")})`
+    : "conic-gradient(#243449 0% 100%)";
+
+  const workflowStages = [
+    { name: "Order Created", detail: "Order enters the platform" },
+    { name: "Validation", detail: "Order data is checked" },
+    { name: "Payment", detail: "Payment is processed" },
+    { name: "Provisioning", detail: "Service is provisioned" },
+    { name: "Completed", detail: "Order is completed" },
+  ];
+
+  const filteredIncidents = incidents.filter((incident) => {
+    const matchesFailure =
+      !selectedFailure || incident.failure_type === selectedFailure;
+
+    const selectedLifecycle = lifecycleStages.find(
+      (stage) => stage.name === selectedStatus
+    );
+
+    const matchesStatus =
+      !selectedStatus ||
+      selectedLifecycle?.statuses.includes(
+        String(incident.status || "").toLowerCase()
+      );
+
+    return matchesFailure && matchesStatus;
+  });
 
   return (
-    <div className="dashboard-content">
-
-      {/* Page Heading */}
+    <div className="page-container">
       <div className="page-heading">
         <div>
-          <h1>OrderFlow Sentinel</h1>
+          <p className="eyebrow">SYSTEM OVERVIEW</p>
+          <h1>OrderFlow Overview</h1>
           <p>
-            AI-powered order monitoring and failure recovery
+            Monitor order failures, AI diagnosis and recovery operations.
           </p>
         </div>
 
-        <span className="system-status">
-          <span className="status-dot"></span>
-          {backendOnline
-            ? "Backend Connected"
-            : "Backend Offline"}
+        <span className="live-indicator">
+          <span /> Live platform
         </span>
       </div>
 
-      {/* Dashboard Statistics */}
+      {error && <div className="error-banner">{error}</div>}
+
       <div className="stats-grid">
-
-        <div className="stat-card">
-          <p>Total Incidents</p>
-          <h2>{incidents.length}</h2>
-          <span>Retrieved from backend</span>
-        </div>
-
-        <div className="stat-card">
-          <p>Active Incidents</p>
-          <h2>{activeIncidents.length}</h2>
-          <span>Awaiting resolution</span>
-        </div>
-
-        <div className="stat-card">
-          <p>Resolved Incidents</p>
-          <h2>{resolvedIncidents.length}</h2>
-          <span>Successfully resolved</span>
-        </div>
-
-        <div className="stat-card">
-          <p>Backend API</p>
-          <h2>{backendOnline ? "Online" : "Offline"}</h2>
-          <span>Live health check</span>
-        </div>
-
+        <StatCard title="Total Incidents" value={loading ? "..." : total} icon="◈" />
+        <StatCard title="Active Incidents" value={loading ? "..." : active} icon="◉" />
+        <StatCard title="Resolved" value={loading ? "..." : resolved} icon="✓" />
+        <StatCard title="Escalated" value={loading ? "..." : escalated} icon="⚠" />
       </div>
 
-      {/* Welcome Section */}
-      <div className="welcome-card">
-        <h2>Welcome to your command center</h2>
+      <section className="panel diagram-panel">
+        <div className="panel-heading">
+          <div>
+            <h2>Order Processing Workflow</h2>
+            <p>Conceptual view of the main order journey</p>
+          </div>
+          <span className="panel-tag">WORKFLOW</span>
+        </div>
 
-        <p>
-          Monitor order journeys, detect API failures,
-          investigate incidents, and track recovery actions
-          from one place.
-        </p>
+        <div className="workflow-diagram">
+          {workflowStages.map((stage, index) => (
+            <div className="workflow-item" key={stage.name}>
+              <button
+                className={`workflow-node ${
+                  selectedStage === stage.name ? "selected" : ""
+                }`}
+                onClick={() => setSelectedStage(stage.name)}
+              >
+                <span className="workflow-number">0{index + 1}</span>
+                <strong>{stage.name}</strong>
+              </button>
 
-        <p>
-          <strong>Last Updated:</strong>{" "}
-          {lastUpdated || "Waiting for backend..."}
-        </p>
-
-        <p>
-          <strong>Automatic Refresh:</strong> Every 5 seconds
-        </p>
-      </div>
-
-      {/* Overview Section */}
-      <div className="overview-grid">
-
-        {/* Recent Incidents */}
-        <div className="overview-panel recent-incidents-panel">
-
-          <div className="overview-panel-heading">
-            <div>
-              <h2>Live Recent Incidents</h2>
-              <p>Latest incidents received from FastAPI</p>
+              {index < workflowStages.length - 1 && (
+                <span className="workflow-arrow">→</span>
+              )}
             </div>
+          ))}
+        </div>
 
-            <span className="overview-tag">
-              Live Data
-            </span>
+        <p className="diagram-detail">
+          <strong>{selectedStage}:</strong>{" "}
+          {workflowStages.find((stage) => stage.name === selectedStage)?.detail}
+        </p>
+
+        <p className="data-note">
+          Illustrative workflow only — live order-stage data is not currently available.
+        </p>
+      </section>
+
+      <div className="dashboard-grid">
+        <section className="panel diagram-panel">
+          <div className="panel-heading">
+            <div>
+              <h2>Incident Distribution</h2>
+              <p>Backend incidents grouped by failure type</p>
+            </div>
+            <span className="panel-tag">LIVE DATA</span>
           </div>
 
-          {loading && (
-            <p>Loading incidents...</p>
-          )}
+          {loading ? (
+            <p className="empty-message">Loading incident metrics...</p>
+          ) : failureEntries.length === 0 ? (
+            <p className="empty-message">No failure distribution data available.</p>
+          ) : (
+            <>
+              <div className="distribution-layout">
+                <div className="donut-chart" style={{ background: chartGradient }}>
+                  <div className="donut-center">
+                    <strong>{failureTotal}</strong>
+                    <span>Incidents</span>
+                  </div>
+                </div>
 
-          {!loading && incidents.length === 0 && (
-            <p>
-              No incidents returned by the backend.
-            </p>
-          )}
-
-          {incidents.slice(0, 8).map((incident, index) => (
-
-            <div
-              className="recent-incident"
-              key={incident.incident_id || index}
-            >
-
-              <div>
-                <strong>
-                  {incident.incident_id || "Unknown ID"}
-                </strong>
-
-                <p>
-                  {incident.order_id || "Unknown order"} ·{" "}
-                  {(incident.failure_type || "Unknown failure")
-                    .replaceAll("_", " ")}
-                </p>
-
-                <small>
-                  {incident.failing_service || "Unknown service"}
-                  {" · "}
-                  {incident.status || "Unknown status"}
-                </small>
+                <div className="distribution-legend">
+                  {failureEntries.map(([type, count], index) => (
+                    <button
+                      key={type}
+                      className={`legend-item ${
+                        selectedFailure === type ? "selected" : ""
+                      }`}
+                      onClick={() =>
+                        setSelectedFailure(
+                          selectedFailure === type ? "" : type
+                        )
+                      }
+                    >
+                      <span
+                        className="legend-dot"
+                        style={{
+                          background: chartColors[index % chartColors.length],
+                        }}
+                      />
+                      <span>{type.replaceAll("_", " ")}</span>
+                      <strong>{count}</strong>
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              <span
-                className={
-                  incident.risk_level === "high"
-                    ? "incident-status-high"
-                    : "incident-status-medium"
-                }
-              >
-                {incident.risk_level || "Pending"}
-              </span>
+              <p className="diagram-detail">
+                {selectedFailure
+                  ? `Filtering incidents by ${selectedFailure.replaceAll("_", " ")}. Click again to clear.`
+                  : "Select a failure type to filter the incident list below."}
+              </p>
+            </>
+          )}
+        </section>
 
+        <section className="panel">
+          <div className="panel-heading">
+            <div>
+              <h2>Recovery Performance</h2>
+              <p>Backend-reported recovery metrics</p>
             </div>
+          </div>
 
-          ))}
+          <div className="performance-number">
+            {metrics?.auto_resolved_percent ?? 0}%
+          </div>
 
+          <p className="muted">Auto-resolved incidents</p>
+
+          <div className="metric-line">
+            <span>Automatically resolved</span>
+            <strong>{autoResolved}</strong>
+          </div>
+
+          <div className="metric-line">
+            <span>Manually escalated</span>
+            <strong>{escalated}</strong>
+          </div>
+
+          <div className="metric-line">
+            <span>Resolved incidents</span>
+            <strong>{resolved}</strong>
+          </div>
+
+          <p className="data-note">
+            Based on backend-reported recovery metrics.
+          </p>
+        </section>
+      </div>
+
+      <section className="panel diagram-panel">
+        <div className="panel-heading">
+          <div>
+            <h2>Incident Lifecycle</h2>
+            <p>
+              Select a stage to filter incidents by their current backend status
+            </p>
+          </div>
+          <span className="panel-tag">LIVE DATA</span>
         </div>
 
-        {/* Backend Information */}
-        <div className="overview-panel">
+        <div className="lifecycle-diagram">
+          {lifecycleStages.map((stage) => {
+            const count = incidents.filter((incident) =>
+              stage.statuses.includes(
+                String(incident.status || "").toLowerCase()
+              )
+            ).length;
 
-          <div className="overview-panel-heading">
-            <div>
-              <h2>System Connection</h2>
-              <p>Backend API connection details</p>
-            </div>
-          </div>
-
-          <div className="service-health">
-            <div className="service-health-heading">
-              <strong>FastAPI Backend</strong>
-
-              <span
-                className={
-                  backendOnline
-                    ? "healthy-text"
-                    : "warning-text"
+            return (
+              <button
+                key={stage.name}
+                className={`lifecycle-node ${
+                  selectedStatus === stage.name ? "selected" : ""
+                }`}
+                onClick={() =>
+                  setSelectedStatus(
+                    selectedStatus === stage.name ? "" : stage.name
+                  )
                 }
               >
-                {backendOnline ? "Connected" : "Disconnected"}
-              </span>
-            </div>
+                <strong>{stage.name}</strong>
+                <span>{count} incidents</span>
+              </button>
+            );
+          })}
+        </div>
 
-            <p>http://127.0.0.1:8000</p>
-          </div>
-
-          <div className="service-health">
-            <div className="service-health-heading">
-              <strong>Incident Monitoring</strong>
-
-              <span className="healthy-text">
-                {loading ? "Loading" : "Updated"}
-              </span>
-            </div>
-
+        <div className="panel-heading incident-results-heading">
+          <div>
+            <h2>Recent Incidents</h2>
             <p>
-              {incidents.length} incident records received
+              {selectedFailure || selectedStatus
+                ? "Filtered backend incidents"
+                : "Latest incidents reported by the backend"}
             </p>
           </div>
 
-          <div className="service-health">
-            <div className="service-health-heading">
-              <strong>Data Refresh</strong>
-
-              <span className="healthy-text">
-                Active
-              </span>
-            </div>
-
-            <p>Automatic refresh every 5 seconds</p>
-          </div>
-
+          {(selectedFailure || selectedStatus) && (
+            <button
+              className="clear-filter-button"
+              onClick={() => {
+                setSelectedFailure("");
+                setSelectedStatus("");
+              }}
+            >
+              Clear filters
+            </button>
+          )}
         </div>
 
-      </div>
-
+        {loading ? (
+          <p className="empty-message">Loading incidents...</p>
+        ) : filteredIncidents.length === 0 ? (
+          <p className="empty-message">
+            No incidents match the selected filters.
+          </p>
+        ) : (
+          <div className="incident-list">
+            {filteredIncidents.slice(0, 6).map((incident) => (
+              <div className="incident-row" key={incident.incident_id}>
+                <div className="incident-icon">!</div>
+                <div className="incident-info">
+                  <strong>{incident.incident_id}</strong>
+                  <span>
+                    {incident.failure_type || "Unknown failure"} ·{" "}
+                    {incident.failing_service || "Unknown service"}
+                  </span>
+                </div>
+                <StatusBadge status={incident.status} />
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }
 
-// Main Application Layout
-function AppLayout() {
+function StatCard({ title, value, icon }) {
+  return (
+    <div className="stat-card">
+      <div className="stat-card-top">
+        <span>{title}</span>
+        <span className="stat-icon">{icon}</span>
+      </div>
+      <h2>{value}</h2>
+    </div>
+  );
+}
+
+function StatusBadge({ status }) {
+  const normalized = String(status || "unknown").toLowerCase();
+
+  return (
+    <span className={`status-badge ${normalized}`}>
+      {status || "Unknown"}
+    </span>
+  );
+}
+
+function SimpleDataPage({ title, description, items, loading, error }) {
+  return (
+    <div className="page-container">
+      <div className="page-heading">
+        <div>
+          <p className="eyebrow">ORDERFLOW PLATFORM</p>
+          <h1>{title}</h1>
+          <p>{description}</p>
+        </div>
+      </div>
+
+      {error && <div className="error-banner">{error}</div>}
+
+      <section className="panel">
+        {loading ? (
+          <p className="empty-message">Loading data...</p>
+        ) : items.length === 0 ? (
+          <p className="empty-message">
+            No records available from the backend.
+          </p>
+        ) : (
+          <div className="incident-list">
+            {items.map((item, index) => (
+              <div className="incident-row" key={item.event_id || item.incident_id || item.id || index}>
+                <div className="incident-icon">◈</div>
+                <div className="incident-info">
+                  <strong>
+                    {item.event_id || item.incident_id || item.id || `Record ${index + 1}`}
+                  </strong>
+                  <span>
+                    {item.failure_type ||
+                      item.title ||
+                      item.description ||
+                      item.service ||
+                      item.status ||
+                      "Backend record"}
+                  </span>
+                </div>
+                {item.status && <StatusBadge status={item.status} />}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+export default function App() {
+  const [activePage, setActivePage] = useState("overview");
+  const [metrics, setMetrics] = useState(null);
+  const [incidents, setIncidents] = useState([]);
+  const [events, setEvents] = useState([]);
+  const [resolutions, setResolutions] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [backendOnline, setBackendOnline] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+
+    async function loadData() {
+      try {
+        const [
+          health,
+          metricsResult,
+          incidentsResult,
+          eventsResult,
+          resolutionsResult,
+        ] = await Promise.all([
+          api.health(),
+          api.getMetrics(),
+          api.getIncidents(),
+          api.getEvents(),
+          api.getResolutions(),
+        ]);
+
+        if (!mounted) return;
+
+        setBackendOnline(Boolean(health));
+        setMetrics(metricsResult);
+
+        setIncidents(
+          Array.isArray(incidentsResult)
+            ? incidentsResult
+            : incidentsResult?.incidents || []
+        );
+
+        setEvents(
+          Array.isArray(eventsResult)
+            ? eventsResult
+            : eventsResult?.events || []
+        );
+
+        setResolutions(
+          Array.isArray(resolutionsResult)
+            ? resolutionsResult
+            : resolutionsResult?.resolutions || []
+        );
+
+        setError("");
+      } catch (err) {
+        if (!mounted) return;
+
+        setBackendOnline(false);
+        setError(`Unable to load backend data: ${err.message}`);
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    }
+
+    loadData();
+
+    const intervalId = setInterval(loadData, 10000);
+
+    return () => {
+      mounted = false;
+      clearInterval(intervalId);
+    };
+  }, []);
+
+  function renderPage() {
+    switch (activePage) {
+      case "orders":
+        return <Orders />;
+
+      case "failures":
+        return <Incidents />;
+
+      case "diagnosis":
+        return <Diagnosis />;
+
+      case "recovery":
+        return <Recovery />;
+
+      case "events":
+        return (
+          <SimpleDataPage
+            title="Live Events"
+            description="Recent events received by the platform."
+            items={events}
+            loading={loading}
+            error={error}
+          />
+        );
+
+      case "resolutions":
+        return (
+          <SimpleDataPage
+            title="Resolutions"
+            description="Resolution records returned by the backend."
+            items={resolutions}
+            loading={loading}
+            error={error}
+          />
+        );
+
+      case "analytics":
+        return (
+          <div className="page-container">
+            <div className="page-heading">
+              <div>
+                <p className="eyebrow">PERFORMANCE INSIGHTS</p>
+                <h1>Analytics</h1>
+                <p>Operational metrics reported by the backend.</p>
+              </div>
+            </div>
+
+            <div className="stats-grid">
+              <StatCard
+                title="Total Events"
+                value={metrics?.total_events ?? 0}
+                icon="⌁"
+              />
+
+              <StatCard
+                title="Total Incidents"
+                value={metrics?.total_incidents ?? 0}
+                icon="◈"
+              />
+
+              <StatCard
+                title="Resolved"
+                value={metrics?.resolved_count ?? 0}
+                icon="✓"
+              />
+
+              <StatCard
+                title="MTTR (hours)"
+                value={
+                  metrics?.mttr_seconds != null
+                    ? (Number(metrics.mttr_seconds) / 3600).toFixed(1)
+                    : "—"
+                }
+                icon="◷"
+              />
+            </div>
+
+            <section className="panel analytics-info">
+              <div className="panel-heading">
+                <div>
+                  <h2>Performance Summary</h2>
+                  <p>Backend-reported operational estimates</p>
+                </div>
+              </div>
+
+              <div className="metric-line">
+                <span>Automatically resolved</span>
+                <strong>{metrics?.auto_resolved_count ?? 0}</strong>
+              </div>
+
+              <div className="metric-line">
+                <span>Manually escalated</span>
+                <strong>{metrics?.escalated_count ?? 0}</strong>
+              </div>
+
+              <div className="metric-line">
+                <span>Auto-resolution rate</span>
+                <strong>{metrics?.auto_resolved_percent ?? 0}%</strong>
+              </div>
+
+              <p className="data-note">
+                Metrics are backend-reported and may use in-memory calculations.
+                Treat them as operational estimates.
+              </p>
+            </section>
+          </div>
+        );
+
+      default:
+        return (
+          <DashboardHome
+            metrics={metrics}
+            incidents={incidents}
+            loading={loading}
+            error={error}
+          />
+        );
+    }
+  }
+
   return (
     <div className="app-layout">
+      <aside className="sidebar">
+        <div className="brand">
+          <div className="brand-mark">O</div>
+          <div>
+            <strong>OrderFlow</strong>
+            <span>SENTINEL PLATFORM</span>
+          </div>
+        </div>
 
-      <Sidebar />
+        <div className="nav-section-label">WORKSPACE</div>
 
-      <div className="main-area">
+        <nav className="sidebar-nav">
+          {navigation.map((item) => (
+            <button
+              key={item.id}
+              className={`nav-item ${
+                activePage === item.id ? "active" : ""
+              }`}
+              onClick={() => setActivePage(item.id)}
+            >
+              <span className="nav-icon">{item.icon}</span>
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </nav>
 
-        <Navbar />
-
-        <Routes>
-
-          <Route
-            path="/"
-            element={<DashboardHome />}
+        <div className="sidebar-footer">
+          <span
+            className={`connection-dot ${
+              backendOnline ? "online" : ""
+            }`}
           />
+          <div>
+            <strong>
+              {backendOnline ? "Backend connected" : "Backend offline"}
+            </strong>
+            <span>API · 127.0.0.1:8000</span>
+          </div>
+        </div>
+      </aside>
 
-          <Route
-            path="/orders"
-            element={<Orders />}
-          />
+      <main className="main-area">
+        <header className="topbar">
+          <div className="breadcrumb">
+            Workspace <span>/</span>{" "}
+            {navigation.find((item) => item.id === activePage)?.label}
+          </div>
 
-          <Route
-            path="/incidents"
-            element={<Incidents />}
-          />
+          <div className="topbar-right">
+            <span className="environment-tag">LOCAL ENVIRONMENT</span>
+            <div className="user-avatar">OF</div>
+          </div>
+        </header>
 
-          <Route
-            path="/diagnosis"
-            element={<Diagnosis />}
-          />
-
-          <Route
-            path="/recovery"
-            element={<Recovery />}
-          />
-
-          <Route
-            path="*"
-            element={<DashboardHome />}
-          />
-
-        </Routes>
-
-      </div>
-
+        {renderPage()}
+      </main>
     </div>
   );
 }
-
-// Root Application
-function App() {
-  return (
-    <BrowserRouter>
-      <AppLayout />
-    </BrowserRouter>
-  );
-}
-
-export default App;

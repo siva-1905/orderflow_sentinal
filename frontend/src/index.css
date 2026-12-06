@@ -3,6 +3,23 @@
   font-family: Inter, Arial, sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
+  color-scheme: dark;
+
+  --bg-primary: #080f1d;
+  --bg-secondary: #0d1728;
+  --bg-card: #111e30;
+  --bg-card-hover: #16263a;
+  --border-color: #243449;
+
+  --text-primary: #e5edf7;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+
+  --accent: #10b981;
+  --accent-hover: #059669;
+  --danger: #f87171;
+  --warning: #fbbf24;
+  --success: #34d399;
 }
 
 * {
@@ -20,4 +37,18 @@ body,
 
 body {
   min-width: 320px;
+  font-family: Inter, Arial, sans-serif;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
 }
