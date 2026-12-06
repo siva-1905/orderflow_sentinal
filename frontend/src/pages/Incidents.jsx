@@ -138,12 +138,15 @@ async function loadAudit(incidentId) {
 
           <div className="orders-search">
             <Search size={18} />
-            <input
-              type="text"
-              placeholder="Search incidents..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
+            <label htmlFor="incident-search">Search incidents</label>
+           <input
+  id="incident-search"
+  name="incidentSearch"
+  type="text"
+  placeholder="Search incidents..."
+  value={search}
+  onChange={(e) => setSearch(e.target.value)}
+/>
           </div>
         </div>
 

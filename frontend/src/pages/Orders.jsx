@@ -57,14 +57,17 @@ function Orders() {
           </div>
 
           <div className="orders-search">
-            <Search size={18} />
-            <input
-              type="text"
-              placeholder="Search orders..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
+  <Search size={18} />
+  <label htmlFor="order-search">Search orders</label>
+  <input
+    id="order-search"
+    name="orderSearch"
+    type="text"
+    placeholder="Search orders..."
+    value={search}
+    onChange={(e) => setSearch(e.target.value)}
+  />
+</div>
         </div>
 
         <div className="table-scroll">

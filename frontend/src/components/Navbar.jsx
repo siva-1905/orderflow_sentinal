@@ -6,12 +6,15 @@ function Navbar() {
     <header className="navbar">
 
       <div className="search-box">
-        <Search size={18} />
-        <input
-          type="text"
-          placeholder="Search orders, incidents..."
-        />
-      </div>
+  <Search size={18} />
+  <label htmlFor="navbar-search">Search orders and incidents</label>
+  <input
+    id="navbar-search"
+    name="navbarSearch"
+    type="text"
+    placeholder="Search orders, incidents..."
+  />
+</div>
 
       <div className="navbar-right">
 

@@ -224,11 +224,13 @@ async function recordRecovery() {
   <h2>Record Recovery Attempt</h2>
   <p>Select the approved incident and record the attempt.</p>
 
-  <label>Incident</label>
-  <select
-    value={recoveryIncident}
-    onChange={e => setRecoveryIncident(e.target.value)}
-  >
+  <label htmlFor="recovery-incident">Incident</label>
+<select
+  id="recovery-incident"
+  name="recoveryIncident"
+  value={recoveryIncident}
+  onChange={e => setRecoveryIncident(e.target.value)}
+>
     {incidents
       .filter(i => i.status === "recovering")
       .map(i => (
@@ -237,22 +239,25 @@ async function recordRecovery() {
         </option>
       ))}
   </select>
+<label htmlFor="recovery-result">Recovery Result</label>
+<select
+  id="recovery-result"
+  name="recoveryResult"
+  value={recoveryResult}
+  onChange={e => setRecoveryResult(e.target.value)}
+>
+  <option value="failed">Failed</option>
+  <option value="success">Success</option>
+</select>
 
-  <label>Recovery Result</label>
-  <select
-    value={recoveryResult}
-    onChange={e => setRecoveryResult(e.target.value)}
-  >
-    <option value="failed">Failed</option>
-    <option value="success">Success</option>
-  </select>
-
-  <label>Notes</label>
-  <input
-    value={recoveryNotes}
-    onChange={e => setRecoveryNotes(e.target.value)}
-    placeholder="Enter recovery notes"
-  />
+ <label htmlFor="recovery-notes">Notes</label>
+<input
+  id="recovery-notes"
+  name="recoveryNotes"
+  value={recoveryNotes}
+  onChange={e => setRecoveryNotes(e.target.value)}
+  placeholder="Enter recovery notes"
+/>
 
   <button
     className="view-button"
@@ -268,14 +273,17 @@ async function recordRecovery() {
             <h2>Recovery Attempts</h2>
             <p>Records retrieved from your backend API.</p>
           </div>
-          <div className="search-box">
-            <Search size={18} />
-            <input
-              placeholder="Search recovery actions..."
-              value={searchTerm}
-              onChange={e => setSearchTerm(e.target.value)}
-            />
-          </div>
+         <div className="search-box">
+  <Search size={18} />
+  <label htmlFor="recovery-search">Search recovery actions</label>
+  <input
+    id="recovery-search"
+    name="recoverySearch"
+    placeholder="Search recovery actions..."
+    value={searchTerm}
+    onChange={e => setSearchTerm(e.target.value)}
+  />
+</div>
         </div>
 
         {loading ? (

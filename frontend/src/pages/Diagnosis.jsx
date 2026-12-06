@@ -195,11 +195,10 @@ function Diagnosis() {
             {incidents.map((incident) => (
               <button
                 key={incident.incident_id}
-                className={`incident-option ${
-                  selectedIncident?.incident_id === incident.incident_id
+                className={`incident-option ${selectedIncident?.incident_id === incident.incident_id
                     ? "selected"
                     : ""
-                }`}
+                  }`}
                 onClick={() => selectIncident(incident)}
               >
                 <div className="incident-icon orange">
@@ -243,9 +242,11 @@ function Diagnosis() {
               <form onSubmit={submitDiagnosis}>
                 <div className="diagnosis-detail">
                   <h3>
-                    <AlertTriangle size={17} /> Root Cause
+                    <AlertTriangle size={17} /> <label htmlFor="root-cause">Root Cause</label>
                   </h3>
                   <textarea
+                    id="root-cause"
+                    name="rootCause"
                     value={rootCause}
                     onChange={(e) => setRootCause(e.target.value)}
                     placeholder="Enter the identified root cause"
@@ -256,8 +257,12 @@ function Diagnosis() {
                 </div>
 
                 <div className="diagnosis-detail">
-                  <h3>AI Confidence (0 to 1)</h3>
+                  <h3>
+                    <label htmlFor="ai-confidence">AI Confidence (0 to 1)</label>
+                  </h3>
                   <input
+                    id="ai-confidence"
+                    name="confidence"
                     type="number"
                     min="0"
                     max="1"
@@ -270,8 +275,12 @@ function Diagnosis() {
                 </div>
 
                 <div className="diagnosis-detail">
-                  <h3>Risk Level</h3>
+                  <h3>
+                    <label htmlFor="risk-level">Risk Level</label>
+                  </h3>
                   <select
+                    id="risk-level"
+                    name="riskLevel"
                     value={riskLevel}
                     onChange={(e) => setRiskLevel(e.target.value)}
                     style={{ width: "100%", padding: "10px" }}
@@ -284,9 +293,11 @@ function Diagnosis() {
 
                 <div className="diagnosis-detail recommendation">
                   <h3>
-                    <CheckCircle size={17} /> Recommended Action
+                    <CheckCircle size={17} /> <label htmlFor="recommended-action">Recommended Action</label>
                   </h3>
                   <textarea
+                    id="recommended-action"
+                    name="recommendedAction"
                     value={recommendedAction}
                     onChange={(e) =>
                       setRecommendedAction(e.target.value)
@@ -299,8 +310,12 @@ function Diagnosis() {
                 </div>
 
                 <div className="diagnosis-detail">
-                  <h3>Evidence (one item per line)</h3>
+                  <h3>
+                    <label htmlFor="evidence">Evidence (one item per line)</label>
+                  </h3>
                   <textarea
+                    id="evidence"
+                    name="evidence"
                     value={evidence}
                     onChange={(e) => setEvidence(e.target.value)}
                     placeholder="Enter supporting evidence"
