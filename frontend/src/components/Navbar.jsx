@@ -7,10 +7,15 @@ function Navbar() {
 
       <div className="search-box">
         <Search size={18} />
-        <input
-          type="text"
-          placeholder="Search orders, incidents..."
-        />
+        <label htmlFor="navbar-search" className="sr-only">
+  Search orders and incidents
+</label>
+<input
+  id="navbar-search"
+  name="navbarSearch"
+  type="text"
+  placeholder="Search orders, incidents..."
+/>
       </div>
 
       <div className="navbar-right">
