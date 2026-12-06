@@ -15,6 +15,7 @@ import Orders from "./pages/Orders";
 import Diagnosis from "./pages/Diagnosis";
 import Incidents from "./pages/Incidents";
 import Recovery from "./pages/Recovery";
+import Resolutions from "./pages/Resolutions";
 
 import "./App.css";
 
@@ -24,6 +25,7 @@ const API_BASE_URL = "http://127.0.0.1:8000";
 // Dashboard Home
 function DashboardHome() {
   const [incidents, setIncidents] = useState([]);
+  const [metrics, setMetrics] = useState(null);
   const [backendOnline, setBackendOnline] = useState(false);
   const [loading, setLoading] = useState(true);
   const [lastUpdated, setLastUpdated] = useState("");
@@ -33,12 +35,12 @@ function DashboardHome() {
 
     const fetchDashboardData = async () => {
       try {
-        const [healthResponse, incidentsResponse] =
-          await Promise.allSettled([
-            axios.get(`${API_BASE_URL}/health`),
-            axios.get(`${API_BASE_URL}/incidents`)
-          ]);
-
+        const [healthResponse, incidentsResponse, metricsResponse] =
+  await Promise.allSettled([
+    axios.get(`${API_BASE_URL}/health`),
+    axios.get(`${API_BASE_URL}/incidents`),
+    axios.get(`${API_BASE_URL}/metrics/summary`)
+  ]);
         if (!isMounted) return;
 
         // Check backend health
@@ -65,6 +67,14 @@ function DashboardHome() {
             incidentsResponse.reason
           );
         }
+        if (metricsResponse.status === "fulfilled") {
+  setMetrics(metricsResponse.value.data);
+} else {
+  console.error(
+    "Unable to fetch metrics:",
+    metricsResponse.reason
+  );
+}
 
         setLastUpdated(new Date().toLocaleTimeString());
 
@@ -151,6 +161,69 @@ function DashboardHome() {
         </div>
 
       </div>
+      {/* Live Metrics Summary */}
+{metrics && (
+  <>
+    <h2>Live Metrics Summary</h2>
+
+    <div className="stats-grid">
+      <div className="stat-card">
+        <p>Resolved</p>
+        <h2>{metrics.resolved_count}</h2>
+      </div>
+
+      <div className="stat-card">
+        <p>Escalated</p>
+        <h2>{metrics.escalated_count}</h2>
+      </div>
+
+      <div className="stat-card">
+        <p>Auto Resolved</p>
+        <h2>{metrics.auto_resolved_count}</h2>
+      </div>
+
+      <div className="stat-card">
+        <p>Auto Resolved %</p>
+        <h2>
+          {metrics.auto_resolved_percent ?? "—"}%
+        </h2>
+      </div>
+
+      <div className="stat-card">
+        <p>MTTR</p>
+        <h2>
+          {metrics.mttr_seconds != null
+            ? `${metrics.mttr_seconds} s`
+            : "—"}
+        </h2>
+      </div>
+    </div>
+
+    <div className="overview-grid">
+      <div className="overview-panel">
+        <h2>Incidents by Status</h2>
+        {Object.entries(metrics.incidents_by_status || {}).map(
+          ([status, count]) => (
+            <p key={status}>
+              {status.replaceAll("_", " ")}: {count}
+            </p>
+          )
+        )}
+      </div>
+
+      <div className="overview-panel">
+        <h2>Incidents by Failure Type</h2>
+        {Object.entries(metrics.incidents_by_failure_type || {}).map(
+          ([type, count]) => (
+            <p key={type}>
+              {type.replaceAll("_", " ")}: {count}
+            </p>
+          )
+        )}
+      </div>
+    </div>
+  </>
+)}
 
       {/* Welcome Section */}
       <div className="welcome-card">
@@ -339,6 +412,10 @@ function AppLayout() {
             path="/recovery"
             element={<Recovery />}
           />
+          <Route
+  path="/resolutions"
+  element={<Resolutions />}
+/>
 
           <Route
             path="*"

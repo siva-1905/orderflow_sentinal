@@ -1,4 +1,3 @@
-
 import {
   LayoutDashboard,
   ShoppingCart,
@@ -6,7 +5,8 @@ import {
   BrainCircuit,
   RefreshCw,
   Settings,
-  ShieldCheck
+  ShieldCheck,
+  BookOpen
 } from "lucide-react";
 
 import { NavLink } from "react-router-dom";
@@ -36,7 +36,12 @@ const menuItems = [
     name: "Recovery",
     path: "/recovery",
     icon: RefreshCw
-  }
+  },
+  {
+  name: "Resolutions",
+  path: "/resolutions",
+  icon: BookOpen
+}
 ];
 
 function Sidebar() {

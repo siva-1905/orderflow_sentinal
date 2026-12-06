@@ -26,6 +26,7 @@ function Orders() {
         <div>
           <h1>Orders Management</h1>
           <p>Monitor and track all customer orders</p>
+          <p><strong>Sample data</strong> — Demonstration orders, not live backend records.</p>
         </div>
       </div>
 
