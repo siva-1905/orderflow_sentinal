@@ -93,7 +93,14 @@ def test_high_risk_after_human_approval_is_not_automatic():
 
 def test_uncertain_payment_is_never_retried_automatically():
     incident_id = make_incident(failure_type="payment_uncertain", service="payment")
-    diagnose(incident_id, "low")  # even a wrong 'low' rating must not allow it
+    diagnose(incident_id, "low")  # no verified human fix yet, so it waits for a person
+    early = post_recovery(incident_id, 1)
+    assert early.status_code == 409
+    assert early.json()["code"] == "recovery_not_allowed"
+    client.post(
+        f"/incidents/{incident_id}/approval",
+        json={"decision": "approve", "operator": "tester"},
+    )
     response = post_recovery(incident_id, 1)
     assert response.status_code == 403
     assert response.json()["code"] == "auto_recovery_not_allowed"
