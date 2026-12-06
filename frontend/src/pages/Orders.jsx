@@ -62,9 +62,12 @@ function Orders() {
 
           <div className="orders-search">
             <Search size={17} />
-            <input
-              type="text"
-              placeholder="Search orders..."
+           <input
+  id="order-search"
+  name="orderSearch"
+  type="text"
+  aria-label="Search orders"
+  placeholder="Search orders..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />

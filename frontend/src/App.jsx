@@ -37,9 +37,15 @@ function DashboardHome({ metrics, incidents, loading, error }) {
   const escalated = metrics?.escalated_count ?? 0;
   const active = Math.max(total - resolved, 0);
   const autoResolved = metrics?.auto_resolved_count ?? 0;
+  const mttrHours =
+  metrics?.mttr_seconds != null
+    ? (Number(metrics.mttr_seconds) / 3600).toFixed(1)
+    : "—";
 
   const failureTypes = metrics?.incidents_by_failure_type ?? {};
   const failureEntries = Object.entries(failureTypes);
+  const statusTypes = metrics?.incidents_by_status ?? {};
+const statusEntries = Object.entries(statusTypes);
 
   const failureTotal = failureEntries.reduce(
     (sum, [, count]) => sum + Number(count || 0),
@@ -158,7 +164,28 @@ function DashboardHome({ metrics, incidents, loading, error }) {
           Illustrative workflow only — live order-stage data is not currently available.
         </p>
       </section>
+<section className="panel diagram-panel">
+  <div className="panel-heading">
+    <div>
+      <h2>Incidents by Status</h2>
+      <p>Backend-reported incident status breakdown</p>
+    </div>
+    <span className="panel-tag">LIVE DATA</span>
+  </div>
 
+  {loading ? (
+    <p className="empty-message">Loading status metrics...</p>
+  ) : statusEntries.length === 0 ? (
+    <p className="empty-message">No incident status data available.</p>
+  ) : (
+    statusEntries.map(([status, count]) => (
+      <div className="metric-line" key={status}>
+        <span>{status.replaceAll("_", " ")}</span>
+        <strong>{count}</strong>
+      </div>
+    ))
+  )}
+</section>
       <div className="dashboard-grid">
         <section className="panel diagram-panel">
           <div className="panel-heading">
@@ -236,6 +263,10 @@ function DashboardHome({ metrics, incidents, loading, error }) {
             <span>Automatically resolved</span>
             <strong>{autoResolved}</strong>
           </div>
+          <div className="metric-line">
+  <span>Mean Time to Resolution</span>
+  <strong>{mttrHours} hours</strong>
+</div>
 
           <div className="metric-line">
             <span>Manually escalated</span>
@@ -412,6 +443,67 @@ function SimpleDataPage({ title, description, items, loading, error }) {
   );
 }
 
+function ResolutionsPage({ items, loading, error }) {
+  return (
+    <div className="page-container">
+      <div className="page-heading">
+        <div>
+          <p className="eyebrow">ORDERFLOW PLATFORM</p>
+          <h1>Resolutions</h1>
+          <p>Backend resolution records and recovery actions.</p>
+        </div>
+      </div>
+
+      {error && <div className="error-banner">{error}</div>}
+
+      <section className="orders-table-card">
+        <div className="table-header">
+          <div>
+            <h2>Resolution Records</h2>
+            <p>Live data from the backend</p>
+          </div>
+          <span className="panel-tag">{items.length} RECORDS</span>
+        </div>
+
+        {loading ? (
+          <p className="empty-message">Loading resolutions...</p>
+        ) : items.length === 0 ? (
+          <p className="empty-message">
+            No resolution records available.
+          </p>
+        ) : (
+          <div className="orders-table-scroll">
+            <table className="orders-table">
+              <thead>
+                <tr>
+                  <th>FAILURE TYPE</th>
+                  <th>FAILING SERVICE</th>
+                  <th>ACTION TYPE</th>
+                  <th>NOTES</th>
+                  <th>SOURCE INCIDENT ID</th>
+                  <th>TIMES USED</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((item, index) => (
+                  <tr key={item.id || item.source_incident_id || index}>
+                    <td>{item.failure_type || "—"}</td>
+                    <td>{item.failing_service || "—"}</td>
+                    <td>{item.action_type || "—"}</td>
+                    <td>{item.notes || "—"}</td>
+                    <td>{item.source_incident_id || "—"}</td>
+                    <td>{item.times_used ?? 0}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
 export default function App() {
   const [activePage, setActivePage] = useState("overview");
   const [metrics, setMetrics] = useState(null);
@@ -511,15 +603,13 @@ export default function App() {
         );
 
       case "resolutions":
-        return (
-          <SimpleDataPage
-            title="Resolutions"
-            description="Resolution records returned by the backend."
-            items={resolutions}
-            loading={loading}
-            error={error}
-          />
-        );
+  return (
+    <ResolutionsPage
+      items={resolutions}
+      loading={loading}
+      error={error}
+    />
+  );
 
       case "analytics":
         return (
@@ -561,7 +651,45 @@ export default function App() {
                 icon="◷"
               />
             </div>
+<section className="panel analytics-info">
+  <div className="panel-heading">
+    <div>
+      <h2>Incidents by Status</h2>
+      <p>Backend-reported status breakdown</p>
+    </div>
+  </div>
 
+  {Object.entries(metrics?.incidents_by_status ?? {}).length === 0 ? (
+    <p className="empty-message">No status data available.</p>
+  ) : (
+    Object.entries(metrics?.incidents_by_status ?? {}).map(([status, count]) => (
+      <div className="metric-line" key={status}>
+        <span>{status.replaceAll("_", " ")}</span>
+        <strong>{count}</strong>
+      </div>
+    ))
+  )}
+</section>
+
+<section className="panel analytics-info">
+  <div className="panel-heading">
+    <div>
+      <h2>Incidents by Failure Type</h2>
+      <p>Backend-reported failure breakdown</p>
+    </div>
+  </div>
+
+  {Object.entries(metrics?.incidents_by_failure_type ?? {}).length === 0 ? (
+    <p className="empty-message">No failure data available.</p>
+  ) : (
+    Object.entries(metrics?.incidents_by_failure_type ?? {}).map(([type, count]) => (
+      <div className="metric-line" key={type}>
+        <span>{type.replaceAll("_", " ")}</span>
+        <strong>{count}</strong>
+      </div>
+    ))
+  )}
+</section>
             <section className="panel analytics-info">
               <div className="panel-heading">
                 <div>
