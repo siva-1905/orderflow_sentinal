@@ -61,6 +61,10 @@ getEvents: () => request("/events"),
   getAudit: (id) => request(`/incidents/${id}/audit`),
 
   getRecovery: (id) => request(`/incidents/${id}/recovery`),
+  verifyRecovery: (id, attemptNumber) =>
+  request(`/incidents/${id}/recovery/${attemptNumber}/verify`, {
+    method: "POST",
+  }),
 };
 
 export const getIncidents = () => api.getIncidents();
