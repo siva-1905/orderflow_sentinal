@@ -139,8 +139,11 @@ async function loadAudit(incidentId) {
           <div className="orders-search">
             <Search size={18} />
             <input
-              type="text"
-              placeholder="Search incidents..."
+  id="incident-search"
+  name="incidentSearch"
+  type="text"
+  aria-label="Search incidents"
+  placeholder="Search incidents..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />

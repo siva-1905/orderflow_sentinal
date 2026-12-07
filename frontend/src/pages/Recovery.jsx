@@ -413,9 +413,11 @@ function Recovery() {
           </div>
 
           <div className="recovery-form">
-            <label>Incident</label>
-            <select
-              value={recoveryIncident}
+           <label htmlFor="recovery-incident">Incident</label>
+<select
+  id="recovery-incident"
+  name="recoveryIncident"
+  value={recoveryIncident}
               onChange={e => setRecoveryIncident(e.target.value)}
               disabled={recoveringIncidents.length === 0}
             >
@@ -433,18 +435,22 @@ function Recovery() {
               )}
             </select>
 
-            <label>Reported Result</label>
-            <select
-              value={recoveryResult}
+            <label htmlFor="recovery-result">Reported Result</label>
+<select
+  id="recovery-result"
+  name="recoveryResult"
+  value={recoveryResult}
               onChange={e => setRecoveryResult(e.target.value)}
             >
               <option value="failed">Failed</option>
               <option value="success">Success</option>
             </select>
 
-            <label>Recovery Notes</label>
-            <input
-              value={recoveryNotes}
+            <label htmlFor="recovery-notes">Recovery Notes</label>
+<input
+  id="recovery-notes"
+  name="recoveryNotes"
+  value={recoveryNotes}
               onChange={e => setRecoveryNotes(e.target.value)}
               placeholder="Describe the recovery attempt..."
             />
@@ -478,6 +484,9 @@ function Recovery() {
           <div className="recovery-search">
             <Search size={17} />
             <input
+            id="recovery-search"
+name="recoverySearch"
+aria-label="Search recovery actions"
               placeholder="Search recovery actions..."
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
