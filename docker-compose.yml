@@ -1,0 +1,29 @@
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: sqlite:////app/data/sentinel.db
+      SENTINEL_URL: http://127.0.0.1:8000
+      PAYMENT_LOW_THRESHOLD: ${PAYMENT_LOW_THRESHOLD:-1}
+      PAYMENT_MEDIUM_THRESHOLD: ${PAYMENT_MEDIUM_THRESHOLD:-3}
+    volumes:
+      - sentinel_data:/app/data
+    restart: unless-stopped
+
+  dashboard:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  sentinel_data:
