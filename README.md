@@ -1,4 +1,3 @@
-
 orderflow_sentinel
 
 Running the Project with Docker
@@ -22,9 +21,22 @@ This builds the images and starts both services.
 
 Access the Application
 
-- **React Dashboard:** http://localhost:5173
-- **Backend API:** http://localhost:8000
-- **API Documentation:** http://localhost:8000/docs
+Open the dashboard using:
+
+**React Dashboard:** http://localhost:5173
+
+- Backend API: http://localhost:8000
+- API Documentation: http://localhost:8000/docs
+
+**Important:** Open the dashboard using `http://localhost:5173`, not `http://127.0.0.1:5173`, because the backend CORS configuration allows the localhost origin.
+
+Load the Six Sample Incidents
+
+To load the six sample incidents, first make sure the containers are running. Then execute:
+
+```powershell
+docker compose exec backend python -m pipeline.loop
+```
 
 Stop the Application
 
@@ -40,11 +52,24 @@ Database Persistence
 
 The SQLite database is stored in a named Docker volume:
 
-`orderflow-team_sentinel_data`
+`sentinel_data`
+
+Docker Compose adds the project folder name as a prefix to the actual volume name.
 
 The database is mounted at `/app/data/sentinel.db` inside the backend container. Its data is preserved when containers are stopped and recreated.
 
 **Important:** Do not use `docker compose down -v` unless you intend to delete the database volume.
+
+Reset the Demo
+
+For rehearsal purposes only, to reset the demo and delete its stored database data, run:
+
+```powershell
+docker compose down -v
+docker compose up -d
+```
+
+**Warning:** The `-v` option permanently deletes the Docker database volume and its data. Use it only when you intentionally want a fresh demo environment.
 
 Payment Threshold Configuration
 
