@@ -1,10 +1,9 @@
 """Automatic pipeline: detect, diagnose, route by risk, recover, report."""
 import argparse
+import os
 from pathlib import Path
 import sys
 import time
-
-import httpx
 
 from contracts.enums import IncidentStatus
 from detection.detector import detect_all
@@ -12,7 +11,7 @@ from detection.run_demo import DEFAULT_FILE, load_events
 from rca.integration import BackendIntegrationError, diagnose_incident, fetch_incidents
 from recovery.auto_run import run_recovery_once
 
-DEFAULT_URL = "http://127.0.0.1:8000"
+DEFAULT_URL = os.getenv("SENTINEL_URL", "http://127.0.0.1:8000")
 
 
 def detect_step(client, events):
