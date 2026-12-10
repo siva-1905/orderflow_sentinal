@@ -6,7 +6,8 @@ import {
   BrainCircuit,
   RefreshCw,
   Settings,
-  ShieldCheck
+  ShieldCheck,
+  FlaskConical
 } from "lucide-react";
 
 import { NavLink } from "react-router-dom";
@@ -26,6 +27,11 @@ const menuItems = [
     name: "Incidents",
     path: "/incidents",
     icon: AlertTriangle
+  },
+  {
+    name: "Scenario Lab",
+    path: "/scenarios",
+    icon: FlaskConical
   },
   {
     name: "AI Diagnosis",

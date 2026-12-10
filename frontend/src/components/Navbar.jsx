@@ -1,5 +1,10 @@
 
-import { Bell, Search, Activity } from "lucide-react";
+import {
+  Bell,
+  Search,
+  Activity,
+  UserRound
+} from "lucide-react";
 
 function Navbar() {
   return (
@@ -7,15 +12,17 @@ function Navbar() {
 
       <div className="search-box">
         <Search size={18} />
+
         <label htmlFor="navbar-search" className="sr-only">
-  Search orders and incidents
-</label>
-<input
-  id="navbar-search"
-  name="navbarSearch"
-  type="text"
-  placeholder="Search orders, incidents..."
-/>
+          Search orders and incidents
+        </label>
+
+        <input
+          id="navbar-search"
+          name="navbarSearch"
+          type="text"
+          placeholder="Search orders, incidents..."
+        />
       </div>
 
       <div className="navbar-right">
@@ -25,11 +32,21 @@ function Navbar() {
           <span>System Operational</span>
         </div>
 
-        <Bell size={21} />
+        <button
+          className="notification-button"
+          type="button"
+          aria-label="Notifications"
+        >
+          <Bell size={20} />
+        </button>
 
-        <div className="profile">
-          <span>AD</span>
-        </div>
+        <button
+          className="profile"
+          type="button"
+          aria-label="User profile"
+        >
+          <UserRound size={19} />
+        </button>
 
       </div>
 

@@ -7,12 +7,14 @@ import Incidents from "./pages/Incidents";
 import Orders from "./pages/Orders";
 import Recovery from "./pages/Recovery";
 import { api } from "./services/api";
+import ScenarioLab from "./pages/ScenarioLab";
 
 const navigation = [
   { id: "overview", label: "Overview", icon: "◫" },
   { id: "orders", label: "Orders", icon: "▤" },
   { id: "events", label: "Live Events", icon: "⌁" },
   { id: "failures", label: "Failures", icon: "⚠" },
+  { id: "scenarios", label: "Scenario Lab", icon: "⚡" },
   { id: "diagnosis", label: "AI Diagnosis", icon: "✧" },
   { id: "recovery", label: "Auto Recovery", icon: "↻" },
   { id: "resolutions", label: "Resolutions", icon: "✓" },
@@ -584,6 +586,9 @@ export default function App() {
 
       case "failures":
         return <Incidents />;
+
+        case "scenarios":
+  return <ScenarioLab />;
 
       case "diagnosis":
         return <Diagnosis />;

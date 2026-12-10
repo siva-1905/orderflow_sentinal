@@ -93,7 +93,7 @@ async function loadAudit(incidentId) {
   ).length;
 
   return (
-    <div className="dashboard-content">
+    <div className="dashboard-content incident-page">
       <div className="page-heading">
         <div>
           <h1>Incident Management</h1>

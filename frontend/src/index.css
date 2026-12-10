@@ -5,21 +5,35 @@
   text-rendering: optimizeLegibility;
   color-scheme: dark;
 
-  --bg-primary: #080f1d;
-  --bg-secondary: #0d1728;
-  --bg-card: #111e30;
-  --bg-card-hover: #16263a;
-  --border-color: #243449;
+  /* BACKGROUND COLORS */
+  --bg-primary: #061A30;
+  --bg-secondary: #081F38;
+  --bg-card: #102D49;
+  --bg-card-hover: #163B5C;
 
-  --text-primary: #e5edf7;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
+  /* BORDERS */
+  --border-color: rgba(1, 186, 254, 0.22);
 
-  --accent: #10b981;
-  --accent-hover: #059669;
-  --danger: #f87171;
-  --warning: #fbbf24;
-  --success: #34d399;
+  /* TEXT COLORS */
+  --text-primary: #F1F7FC;
+  --text-secondary: #A5BDD2;
+  --text-muted: #718BA4;
+
+  /* PRIMARY ACCENT - ELECTRIC CYAN */
+  --accent: #01BAFE;
+  --accent-hover: #0879D8;
+
+  /* STATUS COLORS */
+  --danger: #FF647C;
+  --warning: #FFC857;
+  --success: #20D6A1;
+
+  /* ADDITIONAL THEME COLORS */
+  --sidebar-bg: #03172B;
+  --card-gradient: linear-gradient(145deg, #123553, #0B233C);
+  --button-gradient: linear-gradient(135deg, #01BAFE, #0879D8);
+  --cyan-glow: 0 0 16px rgba(1, 186, 254, 0.25);
+  --card-shadow: 0 8px 25px rgba(0, 0, 0, 0.2);
 }
 
 * {
@@ -51,4 +65,61 @@ textarea {
 
 button {
   cursor: pointer;
+}
+
+/* GLOBAL SCROLLBAR */
+
+::-webkit-scrollbar {
+  width: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-primary);
+}
+
+::-webkit-scrollbar-thumb {
+  background: #245174;
+  border-radius: 10px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--accent);
+}
+
+/* TEXT SELECTION */
+
+::selection {
+  background: var(--accent);
+  color: #FFFFFF;
+}
+
+/* LINKS */
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+/* INPUTS */
+
+input,
+select,
+textarea {
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(1, 186, 254, 0.12);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-muted);
 }
