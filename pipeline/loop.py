@@ -1,5 +1,6 @@
 """Automatic pipeline: detect, diagnose, route by risk, recover, report."""
 import argparse
+import httpx
 import os
 from pathlib import Path
 import sys
