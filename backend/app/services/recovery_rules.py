@@ -33,6 +33,8 @@ def check_recovery_allowed(
     idempotency_key: Optional[str],
     max_auto_retries: int,
     has_resolution: bool = False,
+    payment_unlocked: bool = False,
+    payment_already_recovered: bool = False,
 ) -> int:
     """Rules 2-5. Raises ApiError if refused.
 
@@ -46,6 +48,13 @@ def check_recovery_allowed(
             f"cannot record recovery while incident is '{incident.status.value}'",
         )
 
+    # Rule 2b: an order's uncertain payment is never recovered twice.
+    if incident.failure_type == FailureType.PAYMENT_UNCERTAIN and payment_already_recovered:
+        raise ApiError(
+            409,
+            "payment_already_recovered",
+            "this order already has a verified payment recovery",
+        )
     # Rule 3: automatic actions need low risk; uncertain payments are never retried.
     if automatic:
         if incident.risk_level == RiskLevel.HIGH and not has_resolution:
@@ -54,11 +63,13 @@ def check_recovery_allowed(
                 "auto_recovery_not_allowed",
                 "automatic recovery is only allowed for low-risk incidents",
             )
-        if incident.failure_type == FailureType.PAYMENT_UNCERTAIN:
+        if incident.failure_type == FailureType.PAYMENT_UNCERTAIN and (
+            incident.risk_level == RiskLevel.HIGH or not payment_unlocked
+        ):
             raise ApiError(
                 403,
                 "auto_recovery_not_allowed",
-                "uncertain payments are never retried automatically",
+                "uncertain payments are automatic only after enough verified human resolutions at this risk level",
             )
 
     # Rule 3b: a retry of an uncertain payment must carry an idempotency key.
@@ -88,3 +99,4 @@ def check_recovery_allowed(
         raise ApiError(409, "retry_limit_exceeded", "automatic retry limit reached")
 
     return auto_attempts
+

@@ -1,4 +1,4 @@
-﻿"""Live scenario runner (Build 1 for the 14 Dec review).
+"""Live scenario runner (Build 1 for the 14 Dec review).
 
 One run = fresh events for one NEW order, pushed through the real pipeline:
 detect -> diagnose (rca) -> route by risk -> recover -> verify.

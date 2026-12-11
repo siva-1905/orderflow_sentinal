@@ -1,4 +1,4 @@
-﻿"""Scenario endpoints for the dashboard: GET /scenarios and POST /scenarios/{name}/run."""
+"""Scenario endpoints for the dashboard: GET /scenarios and POST /scenarios/{name}/run."""
 import os
 import threading
 

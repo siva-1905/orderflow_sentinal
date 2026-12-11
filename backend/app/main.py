@@ -18,8 +18,8 @@ from contracts.enums import (
     Service,
 )
 from backend.app.services.lifecycle import ensure_transition
+from backend.app.services.payment_policy import automation_unlocked
 from backend.app.services.recovery_rules import check_recovery_allowed, find_duplicate
-from simulator.api import router as scenario_router
 from contracts.models import (
     ApprovalIn,
     DiagnosisIn,
@@ -29,7 +29,7 @@ from contracts.models import (
     RecoveryIn,
     RecoveryCheckIn,
 )
-
+from simulator.api import router as scenario_router
 app = FastAPI(title="OrderFlow Sentinel API", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
@@ -129,9 +129,32 @@ def has_resolution_for(db: Session, incident: Incident) -> bool:
     return repository.get_resolution(db, incident.failure_type, incident.failing_service) is not None
 
 
+def payment_flags(db: Session, incident: Incident) -> dict:
+    """Tier facts for an uncertain payment. Empty for every other failure type."""
+    if incident.failure_type != FailureType.PAYMENT_UNCERTAIN:
+        return {}
+    human = repository.count_human_payment_resolutions(db, incident.risk_level)
+    return {
+        "payment_unlocked": automation_unlocked(incident.risk_level, human),
+        "payment_already_recovered": repository.order_has_verified_payment_recovery(
+            db, incident.order_id, incident.incident_id
+        ),
+    }
+
 def learn_resolution(db: Session, incident: Incident, action_type, notes, automatic: bool) -> None:
     """Remember what a human did to fix a high-risk failure, so the next one can be automatic."""
-    if automatic or incident.risk_level != RiskLevel.HIGH:
+    if automatic:
+        return
+    if incident.failure_type == FailureType.PAYMENT_UNCERTAIN:
+        audit(
+            db,
+            incident.incident_id,
+            "recovery_engine",
+            "payment_resolution_recorded",
+            f"verified human fix on a {incident.risk_level.value if incident.risk_level else 'unknown'}-risk uncertain payment counts toward its tier",
+        )
+        return
+    if incident.risk_level != RiskLevel.HIGH:
         return
     saved = repository.save_resolution(
         db,
@@ -183,8 +206,12 @@ def update_incident(db: Session, incident: Incident, **changes) -> Incident:
 def add_diagnosis(incident_id: str, payload: DiagnosisIn, db: Session = Depends(get_db)):
     incident = find_incident(db, incident_id)
     new_status = NEXT_STATUS_BY_RISK[payload.risk_level]
+    if incident.failure_type == FailureType.PAYMENT_UNCERTAIN:
+        human = repository.count_human_payment_resolutions(db, payload.risk_level)
+        unlocked = automation_unlocked(payload.risk_level, human)
+        new_status = IncidentStatus.DIAGNOSED if unlocked else IncidentStatus.AWAITING_APPROVAL
     matched = None
-    if payload.risk_level == RiskLevel.HIGH:
+    if payload.risk_level == RiskLevel.HIGH and incident.failure_type != FailureType.PAYMENT_UNCERTAIN:
         matched = repository.get_resolution(db, incident.failure_type, incident.failing_service)
         if matched is not None:
             new_status = IncidentStatus.DIAGNOSED
@@ -241,6 +268,7 @@ def record_recovery(incident_id: str, payload: RecoveryIn, db: Session = Depends
         idempotency_key=payload.idempotency_key,
         max_auto_retries=MAX_AUTO_RETRIES,
         has_resolution=has_resolution_for(db, incident),
+        **payment_flags(db, incident),
     )
     # Decide the next status.
     current = incident.status
@@ -320,6 +348,7 @@ def check_recovery(incident_id: str, payload: RecoveryCheckIn, db: Session = Dep
         idempotency_key=payload.idempotency_key,
         max_auto_retries=MAX_AUTO_RETRIES,
         has_resolution=has_resolution_for(db, incident),
+        **payment_flags(db, incident),
     )
     return {"allowed": True, "duplicate": False, "next_attempt_number": len(actions) + 1}
 
@@ -462,4 +491,6 @@ def metrics_summary(db: Session = Depends(get_db)):
         auto_resolved_percent=percent,
         mttr_seconds=mttr,
     )
+
+
 

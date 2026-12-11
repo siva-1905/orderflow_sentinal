@@ -63,7 +63,7 @@ def test_uncertain_payment_is_never_recovered_automatically():
     incident_id = make("ORD-8003", "payment_uncertain", "payment")
     diagnose(incident_id, "low")
     recover_step(client)
-    assert status_of(incident_id) == "diagnosed"
+    assert status_of(incident_id) == "awaiting_approval"  # the loop leaves it for a person
 
 
 def test_repeated_high_risk_failure_is_recovered_without_a_person():

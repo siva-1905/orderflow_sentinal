@@ -61,6 +61,13 @@ def test_check_allows_and_writes_nothing():
 
 def test_uncertain_payment_automatic_is_refused_before_anything_runs():
     incident_id = make_incident("payment_uncertain", "payment", risk="low")
+    early = check(incident_id, automatic=True)
+    assert early.status_code == 409  # it waits for a person first
+    assert early.json()["code"] == "recovery_not_allowed"
+    client.post(
+        f"/incidents/{incident_id}/approval",
+        json={"decision": "approve", "operator": "tester"},
+    )
     response = check(incident_id, automatic=True)
     assert response.status_code == 403
     assert response.json()["code"] == "auto_recovery_not_allowed"
@@ -69,6 +76,10 @@ def test_uncertain_payment_automatic_is_refused_before_anything_runs():
 
 def test_uncertain_payment_manual_retry_needs_a_key():
     incident_id = make_incident("payment_uncertain", "payment", risk="low")
+    client.post(
+        f"/incidents/{incident_id}/approval",
+        json={"decision": "approve", "operator": "tester"},
+    )
     response = check(incident_id, automatic=False)
     assert response.status_code == 422
     assert response.json()["code"] == "idempotency_key_required"

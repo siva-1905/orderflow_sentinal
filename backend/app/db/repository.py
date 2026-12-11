@@ -293,3 +293,41 @@ def mark_resolution_used(db: Session, failure_type, failing_service) -> None:
 def list_resolutions(db: Session) -> List[dict]:
     rows = db.scalars(select(ResolutionRow).order_by(ResolutionRow.id))
     return [_resolution_dict(r) for r in rows]
+
+
+def _human_verified_success(actions) -> bool:
+    return any(
+        (not a.get("automatic")) and _plain(a.get("result")) == "success" and a.get("verified")
+        for a in actions
+    )
+
+
+def _any_verified_success(actions) -> bool:
+    return any(_plain(a.get("result")) == "success" and a.get("verified") for a in actions)
+
+
+def count_human_payment_resolutions(db: Session, risk) -> int:
+    """Resolved uncertain-payment incidents at this risk level that a person fixed and verified."""
+    if risk is None:
+        return 0
+    total = 0
+    for row in list_incidents(db, status="resolved"):
+        if _plain(row.failure_type) != "payment_uncertain":
+            continue
+        if _plain(row.risk_level) != _plain(risk):
+            continue
+        if _human_verified_success(list_recovery_actions(db, row.incident_id)):
+            total += 1
+    return total
+
+
+def order_has_verified_payment_recovery(db: Session, order_id: str, except_incident_id: str) -> bool:
+    """True if another uncertain-payment incident on this order already has a verified recovery."""
+    for row in list_incidents(db, order_id=order_id):
+        if row.incident_id == except_incident_id:
+            continue
+        if _plain(row.failure_type) != "payment_uncertain":
+            continue
+        if _any_verified_success(list_recovery_actions(db, row.incident_id)):
+            return True
+    return False
