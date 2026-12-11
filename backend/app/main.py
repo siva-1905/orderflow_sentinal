@@ -29,7 +29,7 @@ from contracts.models import (
     RecoveryIn,
     RecoveryCheckIn,
 )
-
+from simulator.api import router as scenario_router
 app = FastAPI(title="OrderFlow Sentinel API", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
@@ -39,6 +39,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 register_error_handlers(app)
+app.include_router(scenario_router)
 init_db()
 
 def now() -> datetime:
