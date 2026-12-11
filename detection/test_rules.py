@@ -143,3 +143,10 @@ def test_sample_data_has_one_stuck_order_ord_1031():
     stuck = next(i for i in incidents if i.order_id == "ORD-1031")
     assert stuck.failure_type == FailureType.SLA_DELAY
     assert stuck.failing_service == Service.PAYMENT
+
+def test_payment_evidence_does_not_claim_payments_are_never_retried():
+    # the backend unlocks automatic payment recovery after enough verified human fixes,
+    # so the evidence must point at the payment policy and not promise "never"
+    reason = classify_event(make_event(service="payment", code=504, latency=30000)).reason
+    assert "payment policy" in reason
+    assert "never" not in reason and "do not retry" not in reason
