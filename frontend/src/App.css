@@ -308,7 +308,9 @@
   border-radius: 5px;
   padding: 6px 8px;
 }
-
+.incident-page {
+  padding: 24px 30px;
+}
 .incident-list {
   display: flex;
   flex-direction: column;
@@ -2623,5 +2625,581 @@ textarea {
 
   .recovery-modal-wide {
     grid-column: auto;
+  }
+}
+
+/* ==========================================
+   ORDERFLOW - MIDNIGHT BLUE & ELECTRIC CYAN
+   FINAL THEME OVERRIDES
+   ========================================== */
+
+/* Sidebar branding */
+
+.brand-mark {
+  background: rgba(1, 186, 254, 0.15);
+  color: #01BAFE;
+  box-shadow: 0 0 15px rgba(1, 186, 254, 0.12);
+}
+
+/* Sidebar navigation */
+
+.nav-item {
+  color: #A5BDD2;
+}
+
+.nav-item:hover {
+  background: rgba(1, 186, 254, 0.10);
+  color: #01BAFE;
+}
+
+.nav-item.active {
+  background: linear-gradient(90deg, #0879D8, #01BAFE);
+  color: #FFFFFF;
+  border-color: rgba(1, 186, 254, 0.7);
+  box-shadow: 0 0 18px rgba(1, 186, 254, 0.2);
+}
+
+/* Top navigation */
+
+.user-avatar {
+  background: rgba(1, 186, 254, 0.15);
+  color: #01BAFE;
+  border: 1px solid rgba(1, 186, 254, 0.25);
+}
+
+.environment-tag {
+  border-color: rgba(1, 186, 254, 0.25);
+}
+
+/* Page headings */
+
+.eyebrow {
+  color: #01BAFE;
+}
+
+.page-heading h1 {
+  color: #F1F7FC;
+}
+
+/* Dashboard statistics */
+
+.stat-card {
+  background: linear-gradient(145deg, #123553, #0B233C);
+  border-color: rgba(1, 186, 254, 0.22);
+}
+
+.stat-card:hover {
+  background: #163B5C;
+  border-color: #01BAFE;
+  box-shadow: 0 0 18px rgba(1, 186, 254, 0.12);
+}
+
+.stat-icon {
+  color: #01BAFE;
+}
+
+/* Dashboard panels */
+
+.panel {
+  background: linear-gradient(145deg, #102D49, #0B233C);
+  border-color: rgba(1, 186, 254, 0.2);
+}
+
+.panel-tag {
+  color: #01BAFE;
+  border-color: rgba(1, 186, 254, 0.35);
+  background: rgba(1, 186, 254, 0.08);
+}
+
+/* Workflow and charts */
+
+.workflow-node,
+.lifecycle-node {
+  border-color: rgba(1, 186, 254, 0.25);
+}
+
+.workflow-node.selected,
+.lifecycle-node.selected {
+  border-color: #01BAFE;
+  box-shadow: 0 0 15px rgba(1, 186, 254, 0.2);
+}
+
+.workflow-arrow {
+  color: #01BAFE;
+}
+
+/* Performance highlights */
+
+.performance-number {
+  color: #01BAFE;
+  text-shadow: 0 0 18px rgba(1, 186, 254, 0.2);
+}
+
+/* Orders page */
+
+.order-summary-card,
+.orders-table-card {
+  border-color: rgba(1, 186, 254, 0.2);
+}
+
+.orders-table .order-id {
+  color: #01BAFE;
+}
+
+.orders-table tbody tr:hover {
+  background: rgba(1, 186, 254, 0.05);
+}
+
+.view-button:hover {
+  color: #01BAFE;
+  border-color: #01BAFE;
+}
+
+/* Search and modal focus */
+
+.orders-search:focus-within {
+  border-color: #01BAFE;
+  box-shadow: 0 0 10px rgba(1, 186, 254, 0.1);
+}
+
+.order-modal {
+  border-color: rgba(1, 186, 254, 0.25);
+}
+
+.ai-diagnosis-card {
+  border-left-color: #01BAFE;
+}
+
+.ai-title {
+  color: #01BAFE;
+}
+
+/* Global buttons */
+
+button:focus-visible {
+  outline: 2px solid #01BAFE;
+  outline-offset: 3px;
+}
+
+/* Preserve operational status meanings:
+   Green = success
+   Yellow = warning
+   Red = failure
+*/
+
+/* Responsive theme consistency */
+
+@media (max-width: 700px) {
+  .sidebar {
+    background: #03172B;
+  }
+
+  .nav-item.active {
+    background: linear-gradient(135deg, #0879D8, #01BAFE);
+  }
+}
+
+/* Navbar profile and notification styling */
+
+.notification-button {
+  background: transparent;
+  border: none;
+  color: #A5BDD2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px;
+  border-radius: 50%;
+  transition: 0.2s ease;
+}
+
+.notification-button:hover {
+  color: #01BAFE;
+  background: rgba(1, 186, 254, 0.12);
+}
+
+.profile {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(1, 186, 254, 0.13);
+  color: #01BAFE;
+  border: 1px solid rgba(1, 186, 254, 0.4);
+}
+
+.profile:hover {
+  background: #0879D8;
+  color: white;
+  box-shadow: 0 0 12px rgba(1, 186, 254, 0.3);
+}
+
+/* =====================================
+   SCENARIO LAB - ORDERFLOW
+   MIDNIGHT BLUE & ELECTRIC CYAN
+===================================== */
+
+.scenario-page {
+  width: 100%;
+}
+
+.scenario-panel {
+  margin-bottom: 22px;
+  background: linear-gradient(145deg, #102D49, #0B233C);
+  border: 1px solid rgba(1, 186, 254, 0.22);
+}
+
+.scenario-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 17px;
+}
+
+.scenario-card {
+  background: #091F36;
+  border: 1px solid rgba(1, 186, 254, 0.22);
+  border-radius: 11px;
+  padding: 19px;
+  transition: 0.2s ease;
+}
+
+.scenario-card:hover {
+  transform: translateY(-3px);
+  border-color: #01BAFE;
+  box-shadow: 0 8px 25px rgba(1, 186, 254, 0.1);
+}
+
+.scenario-card.scenario-running {
+  border-color: #01BAFE;
+  box-shadow: 0 0 15px rgba(1, 186, 254, 0.16);
+}
+
+.scenario-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.scenario-icon {
+  width: 39px;
+  height: 39px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: rgba(1, 186, 254, 0.12);
+  color: #01BAFE;
+  font-size: 22px;
+}
+
+.scenario-type {
+  font-size: 9px;
+  letter-spacing: 1px;
+  color: #01BAFE;
+}
+
+.scenario-card h3 {
+  margin: 18px 0 6px;
+  font-size: 14px;
+  color: #F1F7FC;
+}
+
+.scenario-description {
+  color: #94AFC6;
+  font-size: 11px;
+  margin-bottom: 20px;
+}
+
+.scenario-run-button {
+  width: 100%;
+  padding: 11px;
+  border: 1px solid #01BAFE;
+  border-radius: 7px;
+  background: linear-gradient(90deg, #0879D8, #01BAFE);
+  color: #FFFFFF;
+  font-weight: 700;
+  font-size: 11px;
+  transition: 0.2s ease;
+}
+
+.scenario-run-button:hover:not(:disabled) {
+  box-shadow: 0 0 15px rgba(1, 186, 254, 0.3);
+  filter: brightness(1.1);
+}
+
+.scenario-run-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.loading-spinner {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 7px;
+  border: 2px solid rgba(255,255,255,0.4);
+  border-top-color: #FFFFFF;
+  border-radius: 50%;
+  vertical-align: middle;
+  animation: scenario-spin 0.7s linear infinite;
+}
+
+@keyframes scenario-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Empty execution state */
+
+.scenario-empty {
+  padding: 35px 15px;
+  text-align: center;
+}
+
+.scenario-empty-icon {
+  font-size: 35px;
+  color: #01BAFE;
+}
+
+.scenario-empty h3 {
+  color: #E5EDF7;
+  font-size: 15px;
+}
+
+.scenario-empty p {
+  color: #94AFC6;
+  font-size: 11px;
+  line-height: 1.7;
+  max-width: 450px;
+  margin: auto;
+}
+
+/* Execution stages */
+
+.stage-strip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  margin: 25px 0;
+}
+
+.stage-item {
+  background: #091F36;
+  border: 1px solid #24435E;
+  border-radius: 9px;
+  padding: 13px 7px;
+  text-align: center;
+  min-width: 0;
+}
+
+.stage-number {
+  width: 28px;
+  height: 28px;
+  margin: 0 auto 9px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #173A57;
+  color: #94AFC6;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.stage-item > span {
+  display: block;
+  color: #DCEAF7;
+  font-size: 10px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.stage-item small {
+  display: block;
+  margin-top: 7px;
+  color: #7895AD;
+  font-size: 9px;
+}
+
+.stage-item.ok {
+  border-color: #20D6A1;
+  background: rgba(32, 214, 161, 0.07);
+}
+
+.stage-item.ok .stage-number {
+  background: #20D6A1;
+  color: #052E24;
+}
+
+.stage-item.waiting {
+  border-color: #FBBF24;
+}
+
+.stage-item.waiting .stage-number {
+  background: #FBBF24;
+  color: #422006;
+}
+
+.stage-item.failed {
+  border-color: #F87171;
+}
+
+.stage-item.failed .stage-number {
+  background: #F87171;
+  color: #450A0A;
+}
+
+.stage-item.skipped {
+  opacity: 0.6;
+}
+
+/* Stage descriptions */
+
+.stage-details {
+  border-top: 1px solid rgba(1, 186, 254, 0.15);
+}
+
+.stage-detail-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  padding: 14px 5px;
+  border-bottom: 1px solid rgba(1, 186, 254, 0.12);
+}
+
+.stage-detail-row strong {
+  color: #E5EDF7;
+  font-size: 12px;
+}
+
+.stage-detail-row p {
+  color: #94AFC6;
+  font-size: 11px;
+  margin: 5px 0 0;
+}
+
+.stage-status {
+  padding: 6px 10px;
+  border-radius: 20px;
+  font-size: 9px;
+  white-space: nowrap;
+  background: rgba(148, 163, 184, 0.12);
+  color: #A5BDD2;
+}
+
+.stage-status.ok {
+  color: #20D6A1;
+  background: rgba(32, 214, 161, 0.1);
+}
+
+.stage-status.waiting {
+  color: #FBBF24;
+  background: rgba(251, 191, 36, 0.1);
+}
+
+.stage-status.failed {
+  color: #F87171;
+  background: rgba(248, 113, 113, 0.1);
+}
+
+/* Execution result */
+
+.scenario-result-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.result-box {
+  padding: 15px;
+  background: #091F36;
+  border: 1px solid rgba(1, 186, 254, 0.18);
+  border-radius: 8px;
+  min-width: 0;
+}
+
+.result-box span,
+.result-status-row span {
+  display: block;
+  color: #94AFC6;
+  font-size: 10px;
+  margin-bottom: 8px;
+}
+
+.result-box strong {
+  color: #01BAFE;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.result-status-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 18px 5px 5px;
+  margin-top: 10px;
+}
+
+.result-status-row strong {
+  font-size: 12px;
+}
+
+.final-status {
+  color: #01BAFE;
+}
+
+.needs-human {
+  color: #FBBF24;
+}
+
+.no-human {
+  color: #20D6A1;
+}
+
+.human-notice {
+  padding: 12px;
+  background: rgba(251, 191, 36, 0.08);
+  border: 1px solid rgba(251, 191, 36, 0.25);
+  border-radius: 7px;
+  color: #FBBF24;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+/* Run history */
+
+.scenario-history-table {
+  min-width: 750px;
+}
+
+@media (max-width: 1000px) {
+  .scenario-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stage-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .scenario-result-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .scenario-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .stage-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .scenario-result-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .result-status-row {
+    flex-direction: column;
   }
 }
