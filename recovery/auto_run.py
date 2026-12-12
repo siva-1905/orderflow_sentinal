@@ -4,11 +4,10 @@
 Downstream services are simulated through the backend event stream.
 All recovery action types currently use the same simulated operation.
 """
-
+import os
 from typing import Any
 
 import httpx
-
 from contracts.enums import FailureType, RecoveryAction
 from recovery.api_client import RecoveryAPIClient, RecoveryAPIError
 from recovery.coordinator import coordinate_recovery
@@ -346,7 +345,7 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--base-url",
-        default="http://127.0.0.1:8000",
+        default=os.getenv("SENTINEL_URL", "http://127.0.0.1:8000"),
         help="Backend API base URL",
     )
     args = parser.parse_args()
