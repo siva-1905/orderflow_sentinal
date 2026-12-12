@@ -48,7 +48,7 @@ def classify_event(event: OrderEvent) -> Optional[Classification]:
         return Classification(
             FailureCategory.API_ERROR,
             FailureType.PAYMENT_UNCERTAIN,
-            "payment timed out; charge outcome unknown, do not retry automatically",
+            "payment timed out; charge outcome unknown, recovery follows the payment policy",
         )
 
     if code == 504:
